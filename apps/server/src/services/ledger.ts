@@ -1,0 +1,76 @@
+import type { Queryable } from "../db/adapter";
+import { GameError, isUniqueViolation } from "../errors";
+import type { Character } from "./character";
+import { ledgerContext, ledgerDetail, ledgerGroup, ledgerTitle, outfitNameFromRef, type LedgerEntryDTO } from "@phlife/shared";
+
+/**
+ * Move money for a locked character and record it. Must run inside the same transaction that will save
+ * the character. `ref` makes the entry idempotent: the same (user, kind, ref) can only be recorded once.
+ */
+export async function post(
+  q: Queryable,
+  c: Character,
+  delta: number,
+  kind: string,
+  ref: string | null = null,
+  meta: Record<string, unknown> | null = null,
+): Promise<void> {
+  if (!Number.isSafeInteger(delta) || delta === 0) throw new Error(`invalid ledger delta ${delta}`);
+  const next = c.cash + delta;
+  if (next < 0) throw new GameError("insufficient_funds", "You don't have enough money for that.");
+  try {
+    await q.query(
+      "INSERT INTO ledger (user_id, delta, balance_after, kind, ref, meta) VALUES ($1, $2, $3, $4, $5, $6)",
+      [c.userId, delta, next, kind, ref, meta ? JSON.stringify(meta) : null],
+    );
+  } catch (err) {
+    if (isUniqueViolation(err)) throw new GameError("already_done", "That has already been claimed.", 409);
+    throw err;
+  }
+  c.cash = next;
+}
+
+/** The player's wallet statement: friendly titles, public counterparty names only, newest first. */
+export async function recentLedger(q: Queryable, userId: string, limit: number): Promise<LedgerEntryDTO[]> {
+  const rows = await q.query<{ id: unknown; delta: unknown; balance_after: unknown; kind: string; ref: string | null; meta: unknown; created_at: unknown }>(
+    "SELECT id, delta, balance_after, kind, ref, meta, created_at FROM ledger WHERE user_id = $1 ORDER BY id DESC LIMIT $2",
+    [userId, limit],
+  );
+  const metaOf = (m: unknown): Record<string, unknown> => (m && typeof m === "object" ? (m as Record<string, unknown>) : typeof m === "string" ? safeJson(m) : {});
+  // Counterparties of transfers and tasks are shown by their public (character) name.
+  const ids = new Set<string>();
+  for (const r of rows) {
+    const m = metaOf(r.meta);
+    for (const k of ["to", "from", "counterparty"]) if (typeof m[k] === "string") ids.add(m[k] as string);
+  }
+  const names = new Map<string, string>();
+  if (ids.size) {
+    const list = [...ids].filter((x) => /^[0-9a-f-]{36}$/i.test(x));
+    if (list.length) for (const n of await q.query<{ user_id: string; name: string }>("SELECT user_id, name FROM characters WHERE user_id = ANY($1::uuid[])", [list])) names.set(n.user_id, n.name);
+  }
+  return rows.map((r) => {
+    const m = metaOf(r.meta);
+    const other = (["to", "from", "counterparty"] as const).map((k) => (typeof m[k] === "string" ? names.get(m[k] as string) : undefined)).find(Boolean);
+    const ctx = ledgerContext(r.kind, m, other ?? null);
+    if (r.kind === "buy.outfit") ctx.item = outfitNameFromRef(r.ref);
+    const delta = Number(r.delta);
+    return {
+      id: Number(r.id),
+      delta,
+      balanceAfter: Number(r.balance_after),
+      title: ledgerTitle(r.kind, delta, ctx),
+      detail: ledgerDetail(r.kind, ctx),
+      group: ledgerGroup(r.kind),
+      createdAt: new Date(r.created_at as string).toISOString(),
+    };
+  });
+}
+
+function safeJson(s: string): Record<string, unknown> {
+  try {
+    const v = JSON.parse(s);
+    return v && typeof v === "object" ? v : {};
+  } catch {
+    return {};
+  }
+}

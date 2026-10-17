@@ -1,0 +1,52 @@
+# Checks every pull request and every push to main. No secrets are needed: unit/integration tests use
+# in-memory PGlite, and a throwaway PostgreSQL service checks the production database path. Nothing here
+# touches a real database, staging or production. Deployment is done by the hosting provider, not this file.
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Typecheck, lint, tests (PGlite in memory)
+        run: npm run check
+      - name: Build
+        run: npm run build
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: phlife_test
+          POSTGRES_PASSWORD: ci-only-throwaway
+          POSTGRES_DB: phlife_tests
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U phlife_test" --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Server tests on PostgreSQL 17 (migrations, money invariants, transfer, staging tooling)
+        env:
+          TEST_DATABASE_URL: postgres://phlife_test:ci-only-throwaway@127.0.0.1:5432/phlife_tests
+        run: npm run test:pg

@@ -1,0 +1,156 @@
+# Feature Status
+
+> World, settings & travel pass (17 Oct 2026). States: ✅ implemented and tested end to end ·
+> 🟨 implemented, not fully tested · 🟧 partial · ⏳ under construction / coming soon · ⛔ blocked.
+> "E2E" = checked in real Chrome (Intel HD 615) with scripted interactions; "A" = server tests; "U" = unit tests.
+>
+> | Feature | State | Evidence |
+> |---|---|---|
+> | Settings app: Display (night mode Auto/On/Off, wallpaper, fullscreen), Gameplay (Low/Medium/High live, camera Follow/Stay put, life path), Sound (music, effects, ambience, volumes), Privacy & notifications, Security, Help, Support, Legal | ✅ | E2E 1440×900; persistence across reload (local + account); A (settings API) |
+> | Night mode across HUD, phone, every phone app, map UI; map view turns night/day with the theme; world lighting unchanged | ✅ | E2E: theme attribute, 23 apps × light/dark × 5 sizes, map screenshots |
+> | Graphics tiers applied live, never lowered silently (a one-time suggestion instead) | ✅ | E2E (debug overlay shows tier change) |
+> | Camera views Above / Follow / Eyes, wall/building collision, own avatar hidden in Eyes | ✅ | E2E screenshots, walk in Follow view |
+> | Touch joystick (dead zone, variable speed, pointer capture) and touch-drag camera turn | 🟨 | Logic unit-sized; shown under touch emulation; **no real touch device** |
+> | Photo of the view, hide/show controls, turn room 90°, Go outside / Go inside / Visit at doors, home name label | 🟨 | Implemented; photo + hide verified visually; door cards not driven by a script |
+> | Phone layout contract (no overflow, internal scroll, hidden scrollbars), 23 live apps | ✅ | E2E audit at 375×667, 390×844, 430×932, 820×1180, 1440×900, light + dark |
+> | Map: Places scrollbar hidden; drawer/search/filters/theme switches never move the camera | ✅ | E2E: 0.000 m camera movement at all five sizes |
+> | Map: search, categories, Billboards and Neighbours filters, labels toggle, game-world hours, Fly for the airport | ✅ | E2E |
+> | Friends, private messages, Everyone/Friends-only enforced server-side, blocks | ✅ | A (12 tests); DM UI built, not driven by a two-browser script |
+> | Home visits (owner's rule, owner must be home, visitors shown out) and Neighbours directory | ✅ | A + realtime tests (3) |
+> | Change password, sign out other devices, wallet PIN (scrypt, lockout 5 tries/15 min, required for transfers) | ✅ | A |
+> | Help & Guide (curated FAQ with links), guided tour (skip/replay) | ✅ | E2E search + tour |
+> | Public report form /report (no login; honeypot, timing, limits), admin review, security reports restricted | ✅ | A (4 tests); page renders |
+> | Support email support@phlife.app everywhere; recovery fallback points to it | ✅ | code search; outbound email provider **not configured** (see DEPLOYMENT_READINESS) |
+> | Terms / Privacy / Disclaimer pages (drafts marked for legal review) | ✅ | pages build |
+> | My Ads: rent a billboard with game money, reviewed by admins, rotates on boards, safe links | ✅ | A (charge once, refunds, link validation); board card E2E |
+> | PH Live Air: flight numbers, references, fare breakdown, shortfall, booking idempotency | ✅ | A + E2E (real booking, charged once) |
+> | Flight cinematic (stand, taxi, take-off roll, climb, cruise with clouds and nav lights, descent, approach, touchdown, roll-out, taxi-in); reload mid-flight resumes; skip | ✅ PHC→LOS real flight · 🟨 LOS→PHC (client preview of every phase; landing on runway 03 checked) | E2E real flight; debug preview of every phase both ways |
+> | Southern belt with 15 landmarks (RSU, Mile One, Abonnema Wharf, Isaac Boro Park, Government House, Golf Club, Obi Wali Centre, PH Mall, Corpus Christi Cathedral, Yakubu Gowon Stadium, Waterlines, Refinery, Onne Port, Okrika Jetty, UPTH) + Uniport rename | ✅ | U (doors reachable, roads connected, no overlaps); E2E screenshots and map search |
+> | Profile tabs (Profile, Needs, Goals, Skills, People, Career, Settings), 360° avatar drag + Face me | ✅ | E2E |
+> | Hairstyles: crown covered for all; new Locs and Curls | ✅ | E2E: Mirror screenshots (Locs, Curls, Braids, Afro) |
+> | Lagos and Abuja | ⏳ arrival scenes only (labelled before booking) | |
+> | Boat rides (Abonnema, Okrika), port jobs, cars, savings, invest, family | ⏳ Coming soon (labelled) | |
+> | "Freewheel" audio toggle | ⛔ needs a definition from the owner | |
+> | Real phones/tablets | ⛔ no device available; touch only emulated | |
+
+
+> Audio (17 Oct 2026): background music with a top-left mute button, original sound effects and ambience,
+> Sound settings. See `AUDIO.md` (verified in the browser; real phones not tested).
+
+> Pre-launch pass (16 Oct 2026): accounts with private email, recovery (provider pending), ambitions, escrowed
+> community tasks, new map and HUD, wallet statement, five new interiors, PostgreSQL rehearsal. See
+> `PRELAUNCH_AUDIT.md`, `SECURITY_REVIEW.md`, `DEPLOYMENT_READINESS.md`, `PHLIFE_STORY_AND_ONBOARDING.md`.
+
+> Polish pass (16 Oct 2026): see `PHLIFE_FEATURE_STATUS.md` (top table) and `ADMIN_ANALYTICS.md`.
+
+> v3 (16 Oct 2026): see `PHLIFE_FEATURE_STATUS.md` (top table) for home-first start, human avatars, 3D map,
+> phone apps, PHLife Bank, location sharing, companies/CVs, Cityboy, rotating ads and the three estates.
+
+> City expansion (15 Oct 2026): see `PHLIFE_FEATURE_STATUS.md` for interiors, transport, flights, housing,
+> furniture, streaming, onboarding, phone apps and test-mode billing.
+
+Last verified: 15 October 2026 (3D upgrade), on WSL2 Ubuntu 22.04 / Node 24.22 with the embedded PGlite
+database; real-GPU checks in Windows Chrome on an Intel HD Graphics 615.
+
+Evidence keys:
+**U** unit tests (`packages/shared/test`, `apps/web/game/movement.test.ts`) ·
+**A** API/integration tests against a real server + database (`apps/server/test/api.test.ts`, `council-persistence.test.ts`) ·
+**R** realtime WebSocket tests (`apps/server/test/realtime.test.ts`) ·
+**E** browser end-to-end test, two players at 1280×800 and 390×844 running the 3D client
+(software WebGL; gameplay steps run with drawing suspended, plus one full-render step) (`apps/web/e2e/smoke.e2e.mjs`) ·
+**G** scripted check on the real GPU (Windows Chrome, Intel HD 615) with screenshots in `docs/visual-review/after/` ·
+**M** manual/REA browser check (screenshots).
+
+## ✅ Implemented and tested
+
+| Feature | Evidence |
+|---|---|
+| **3D world** (Three.js): New Creek Layout with GRA compounds, Garden Avenue, Creek Market, Amadi industrial yard, waterfront and stilt houses; builds and draws under software and hardware WebGL | E, G |
+| 3D buildings with Port Harcourt facade/roof palettes, signs, awnings, walls & gates, water tanks, power lines, billboards (fictional ads) | G |
+| Roads with kerbs, sidewalks, drains, markings, zebras, median, bridge; water with shallows, quay, decks | G |
+| Rigged 3D avatars with skin/hair/outfit recolouring, idle/walk/run animation; remote players interpolated | E (name tags), G |
+| Elevated camera: follow with look-ahead, drag-pan, wheel zoom, rotate, recentre | G (wheel zoom, buttons) |
+| Tap the ground to walk; tap a venue building to walk to its door | G |
+| Venue markers, name tags and chat bubbles anchored in the 3D world | E (name tags, bubble), G |
+| Redesigned HUD (identity, cash, needs, place, online, WAT clock), dock, context card, panels, toasts | E, G |
+| Character creator with live 3D preview | G |
+| Ambient pedestrians and traffic (client-only, cosmetic) | G |
+| Day/night lighting with lit windows and lamp light pools | G (clock-shifted harness) |
+| Quality tiers and automatic downgrade; paused rendering in hidden tabs | G (tier observed switching) |
+| Movement validation tolerant of bunched network messages, still rejecting teleports/over-speed | R |
+| Entry screen with PHLife branding, server-down and session states | E, M |
+| Account creation, sign-in, sign-out, session cookie, password hashing (scrypt), session revocation | A, E |
+| Character creation with body, skin tone, hair style/colour; name validation and filtering | A, E |
+| New Creek Layout collision grid (1 m tiles, rasterised from shared district data); every door reachable | U |
+| Movement: keyboard/WASD (camera-relative), Places auto-walk with 8-way A* and straight-line smoothing, frame-rate-independent stepping, collision | U, E |
+| Venue interaction: Enter button and **E** key | E |
+| Home: rest (needs paid rent), rent with 2-week prepay cap, overdue blocking | A |
+| Home decoration slots: buy, place, remove; decorations kept when moving house | A, E |
+| Home tiers: move house (self-con → room & parlour → 2-bed flat) | A |
+| Employee path: shifts, rank ladder, cooldowns | U, A |
+| Freelancer path: data bundles, gig levels, cooldowns | U, A |
+| Small-business path: market stock, stand sessions, stand → kiosk upgrade | U, A |
+| Food, energy and fullness (incl. hunger pay penalty), passive energy regeneration | U, A |
+| Game currency with server-side validation; ledger matches the balance | A |
+| Tamper resistance: extra fields rejected, foreign Origin rejected, non-JSON rejected, unknown actions 404 | A, E |
+| No overdraw or duplicate rewards under concurrent requests | A |
+| Persistence across server restart (file-backed DB) and page reload | A, E |
+| Shared multiplayer room: join, see others, movement snapshots, leave on disconnect, one connection per user | R, E |
+| Server-authoritative movement: teleports and moves into water/buildings are corrected | R |
+| Text chat: delivery, profanity masking, link/phone-number blocking, rate limit, block filtering | U, R, E |
+| Block and report players (API + chat + profile card) | A, R, E |
+| Public profile card (public fields only) | A, E |
+| Cosmetic outfits (buy, wear, broadcast to others) | A, R |
+| Starter missions (7) and daily check-in with WAT streak | U, A, E |
+| Player-to-player transfers: atomic, min/max, 5 per day, no self-transfer | A |
+| Community council: stand (fee), vote once, weekly rollover, chair sets policy, **policy changes prices/pay** | A |
+| Responsive layout: bottom sheets on phones, side drawers on desktop | E, M |
+| Production build (`npm run build`) and start (`npm start`) | M |
+| Reachable from the Windows host via `http://localhost:3000` and `:2567` | M (HTTP checked from PowerShell) |
+
+## 🟨 Implemented but not verified by an automated test
+
+| Feature | Notes |
+|---|---|
+| Tapping another player's avatar to open their profile | Ray-sphere picking implemented; profiles are tested via the chat menu (E), not via a 3D tap |
+| Pinch-zoom and two-finger rotate on touch screens | Implemented in `camera.ts`; not exercised on a real touch device |
+| WebGL context-loss recovery | Shows a reload prompt; not forced in a test |
+| 3D performance beyond the test laptop | Only an Intel HD 615 was available; no phone or discrete-GPU measurements |
+| Legacy 2D renderer (`?renderer=2d`, automatic without WebGL) | Adapted to the new map; not covered by the E2E run |
+| Transfers and council screens in the browser | Server logic tested (A); UI not in the E2E run |
+| PostgreSQL server driver (`pg`) and `docker-compose.yml` | No PostgreSQL or Docker available in this WSL environment; code path not executed |
+| WebSocket from the Windows browser | HTTP to both ports verified from Windows; WebSocket uses the same forwarding but wasn't separately tested |
+| PWA manifest / installability | Manifest served (200); install flow not tested |
+| `?debug=1` diagnostics overlay | Developer aid |
+
+## 🟧 Partially implemented
+
+| Feature | What exists | What's missing |
+|---|---|---|
+| Bot/abuse defence | Rate limits on auth, actions, chat, reports | Captcha (e.g. Turnstile) behind config |
+| Keke park | A 3D keke park with parked kekes, shelter and vendors; "Planned" in Places | Commute fares and routes |
+| Bills | Data bundles as a recurring cost | Electricity/NEPA-style bills |
+| Moderation | Reports are stored | No moderator dashboard or actions yet |
+
+## ⏳ Planned (see `NEXT_STEPS.md` and `IMPLEMENTATION_ROADMAP.md`)
+
+Friends and home visits · keke commute · achievements · second district (industrial zone) and new jobs ·
+hiring an assistant for the stand · savings circle (esusu) · seasonal events (bole weekend, December
+carnival) · password reset and account deletion · direct messages (with safety tooling) · optional cosmetic
+payments behind `PAYMENTS_ENABLED`.
+
+## ⛔ Blocked / excluded
+
+| Item | Reason |
+|---|---|
+| Testing against a real PostgreSQL server | `sudo` needs a password; Docker Desktop WSL integration is off. Enable either to test `DATABASE_URL=postgres://…` |
+| Casino, betting, lotto; selling game currency | Excluded by design (no gambling with purchasable value) |
+| Crime/jail, dating/marriage | Excluded from v1 (age-appropriateness, moderation cost) |
+| Real-money payments | Not implemented; flag defaults to off |
+
+## Known limitations
+
+* Cold start with PGlite takes about 5–20 s (WebAssembly compile; slower when the machine is busy). A
+  PostgreSQL server avoids this.
+* One server process; rooms and rate limits are in memory (no horizontal scaling yet).
+* Headless/software-rendered browsers run the canvas at low FPS; movement stays real-time, but animation is choppy.

@@ -1,0 +1,18 @@
+node_modules/
+.next/
+dist/
+data/
+coverage/
+.env
+.env.local
+# Per-environment secrets (e.g. .env.staging.local holds the Supabase staging connection string).
+.env.*.local
+.env.staging
+.env.production
+*.log
+next-env.d.ts
+*.tsbuildinfo
+test-results/
+.asset-cache/
+
+.env.staging.local

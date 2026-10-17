@@ -1,0 +1,57 @@
+{
+  "name": "phlife",
+  "private": true,
+  "version": "0.1.0",
+  "description": "PHLife \u2014 a multiplayer Port Harcourt-inspired life simulation",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "node --env-file-if-exists=.env scripts/preflight.mjs && npm run db:migrate && concurrently -k -n server,web -c green,cyan \"npm:dev -w @phlife/server\" \"npm:dev -w @phlife/web\"",
+    "start": "node --env-file-if-exists=.env scripts/preflight.mjs && concurrently -k -n server,web -c green,cyan \"npm:start -w @phlife/server\" \"npm:start -w @phlife/web\"",
+    "build": "npm run build -w @phlife/server && npm run build -w @phlife/web",
+    "build:server": "npm run build -w @phlife/server",
+    "build:web": "npm run build -w @phlife/web",
+    "start:server": "npm run start -w @phlife/server",
+    "start:web": "npm run start -w @phlife/web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:pg": "vitest run apps/server --no-file-parallelism",
+    "check": "npm run typecheck && npm run lint && npm test",
+    "db:migrate": "npm run db:migrate -w @phlife/server",
+    "db:transfer": "npm run db:transfer -w @phlife/server --",
+    "db:staging:set-url": "npm run db:staging:set-url -w @phlife/server",
+    "db:staging:check": "npm run db:staging -w @phlife/server -- check",
+    "db:staging:migrate": "npm run db:staging -w @phlife/server -- migrate",
+    "db:staging:verify": "npm run db:staging -w @phlife/server -- verify",
+    "db:seed": "npm run db:seed -w @phlife/server",
+    "db:reset": "npm run db:reset -w @phlife/server",
+    "db:demo-password": "npm run db:demo-password -w @phlife/server --",
+    "e2e": "node --test apps/web/e2e/smoke.e2e.mjs",
+    "assets:fetch": "node scripts/assets/fetch.mjs",
+    "assets:build": "node scripts/assets/build.mjs",
+    "admin": "npm run admin -w @phlife/server --"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
+    "@types/node": "^22.20.5",
+    "concurrently": "^9.2.5",
+    "esbuild": "^0.28.2",
+    "eslint": "^9.39.5",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "fflate": "^0.8.3",
+    "globals": "^17.13.0",
+    "playwright-core": "^1.64.1",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.71.2",
+    "vitest": "^3.2.7"
+  }
+}

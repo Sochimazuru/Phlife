@@ -1,0 +1,61 @@
+{
+  "_comment": "Third-party asset packs used by PHLife. All are CC0 1.0 (public domain): Kenney (www.kenney.nl) kits, and Quaternius's Universal Animation Library (humanoid mannequin + animations, mirrored by the author on OpenGameArt). Downloaded by scripts/assets/fetch.mjs into .asset-cache/ and verified by SHA-256. See docs/ASSET_CATALOG.md.",
+  "packs": {
+    "city-kit-commercial": {
+      "version": "2.1",
+      "url": "https://kenney.nl/media/pages/assets/city-kit-commercial/a742d900eb-1753115042/kenney_city-kit-commercial_2.1.zip",
+      "sha256": "f8b09b081c2bb88bcc126e2dec1cb40fd0dad7e7e591b6c26aaefe96fb35276b",
+      "license": "CC0-1.0"
+    },
+    "city-kit-suburban": {
+      "version": "2.0",
+      "url": "https://kenney.nl/media/pages/assets/city-kit-suburban/2c871b7af2-1745479373/kenney_city-kit-suburban_20.zip",
+      "sha256": "5869c35cf30b1c87bdb2d197b6d325eebadd2ef08ea27f04797e8e08d77a9a39",
+      "license": "CC0-1.0"
+    },
+    "city-kit-industrial": {
+      "version": "2.0",
+      "url": "https://kenney.nl/media/pages/assets/city-kit-industrial/0ec35b139d-1788171848/kenney_city-kit-industrial_2.0.zip",
+      "sha256": "5b381164e5760f3830a2dbee43b972deee38b2a695d091b56e238ab2910c96d2",
+      "license": "CC0-1.0"
+    },
+    "city-kit-roads": {
+      "version": "1.x",
+      "url": "https://kenney.nl/media/pages/assets/city-kit-roads/74288c9459-1791628607/kenney_city-kit-roads.zip",
+      "sha256": "374a4552115cbd11b4ec5c930ee31a533562dc78a09af249a655d03f7ea3b959",
+      "license": "CC0-1.0"
+    },
+    "car-kit": {
+      "version": "3.x",
+      "url": "https://kenney.nl/media/pages/assets/car-kit/1a312ec241-1775131960/kenney_car-kit.zip",
+      "sha256": "fac7dacac5c7874348cf19729af3ef205f3d366493edaf0a827d93f4fdf3d0c4",
+      "license": "CC0-1.0"
+    },
+    "nature-kit": {
+      "version": "2.1",
+      "url": "https://kenney.nl/media/pages/assets/nature-kit/37ac38a37b-1677698939/kenney_nature-kit.zip",
+      "sha256": "fa7974a0d342bfe63c38664ba9f8ec1a4aab8ea25f099bdc56870e33588c4d9d",
+      "license": "CC0-1.0"
+    },
+    "mini-characters": {
+      "version": "1.0",
+      "url": "https://kenney.nl/media/pages/assets/mini-characters/bfc7e272b4-1774770718/kenney_mini-characters.zip",
+      "sha256": "9e1d48e6d7b8479ebbe84df71eb5bd8e1b3f0da546dea641890dccc8a02d0999",
+      "license": "CC0-1.0"
+    },
+    "furniture-kit": {
+      "version": "2.0",
+      "url": "https://kenney.nl/media/pages/assets/furniture-kit/440e0608a4-1677580847/kenney_furniture-kit.zip",
+      "sha256": "e67652d0932cee41683f74711c03d3e192a2af9979ef8e6b237711f5482d46b0",
+      "license": "CC0-1.0"
+    },
+    "universal-animation-library": {
+      "version": "standard",
+      "author": "Quaternius",
+      "page": "https://opengameart.org/content/universal-animation-library",
+      "url": "https://opengameart.org/sites/default/files/universal_animation_librarystandard.zip",
+      "sha256": "18ff1a7215f4852b320203e8aaf02a1578b5c8eef9027fbaedfcedc7b85a3ac2",
+      "license": "CC0-1.0"
+    }
+  }
+}
