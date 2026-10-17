@@ -81,7 +81,8 @@ export default function EntryPage() {
         {checking ? (
           <div role="status" aria-live="polite" className="auth-loading">
             <div className="spinner" />
-            <span>Checking your session…</span>
+            <span>{waking ? "Starting the game server…" : "Checking your session…"}</span>
+            {waking && <small className="auth-wake">It was asleep after a quiet spell. This can take up to a minute; there&apos;s nothing you need to do.</small>}
           </div>
         ) : serverDown ? (
           <div role="alert" className="auth-form">
