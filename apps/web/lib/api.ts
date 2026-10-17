@@ -93,24 +93,58 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
-  let res: Response;
-  try {
-    res = await fetch(path, {
-      method,
-      credentials: "same-origin",
-      headers: body !== undefined ? { "content-type": "application/json" } : undefined,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-    });
-  } catch {
-    throw new ApiError(0, "network", "Can't reach the PHLife server. Check that it is running and your connection is on.");
+// A sleeping or restarting game server (a hosted instance waking up, a deploy) answers 502/503/504 from the
+// proxy in front of it, with no PHLife error body. Those are retried for up to WAKE_BUDGET_MS, and anything on
+// screen can show that the server is waking up instead of failing at the first try. Errors the game server
+// itself returns (a JSON error body) are never retried.
+const WAKE_BUDGET_MS = 90_000;
+let waking = false;
+const wakeListeners = new Set<(waking: boolean) => void>();
+function setWaking(w: boolean) {
+  if (waking === w) return;
+  waking = w;
+  for (const fn of wakeListeners) fn(w);
+}
+/** Subscribe to "the server is waking up" (true while requests are being retried). Returns an unsubscribe. */
+export function onServerWaking(fn: (waking: boolean) => void): () => void {
+  wakeListeners.add(fn);
+  fn(waking);
+  return () => wakeListeners.delete(fn);
+}
+/** Which proxy answers are safe to retry. A POST only on 502/503 (the request never reached the server). */
+export const retryableStatus = (method: "GET" | "POST", status: number) => (method === "GET" ? status === 502 || status === 503 || status === 504 : status === 502 || status === 503);
+
+async function request<T>(method: "GET" | "POST", path: string, body?: unknown, opts: { retryWake?: boolean } = {}): Promise<T> {
+  const retry = opts.retryWake ?? method === "GET";
+  const started = Date.now();
+  let delay = 1500;
+  for (;;) {
+    let res: Response;
+    try {
+      res = await fetch(path, {
+        method,
+        credentials: "same-origin",
+        headers: body !== undefined ? { "content-type": "application/json" } : undefined,
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+      });
+    } catch {
+      setWaking(false);
+      throw new ApiError(0, "network", "Can't reach the PHLife server. Check that it is running and your connection is on.");
+    }
+    const data = (await res.json().catch(() => null)) as (T & { error?: { code: string; message: string } }) | null;
+    if (retry && !data?.error && retryableStatus(method, res.status) && Date.now() - started + delay < WAKE_BUDGET_MS) {
+      setWaking(true);
+      await new Promise((r) => setTimeout(r, delay));
+      delay = Math.min(delay * 1.6, 8000);
+      continue;
+    }
+    setWaking(false);
+    if (!res.ok) {
+      if (res.status >= 500 && !data?.error) throw new ApiError(res.status, "server", "The game server is unavailable right now. Please try again in a minute.");
+      throw new ApiError(res.status, data?.error?.code ?? "error", data?.error?.message ?? `Request failed (${res.status}).`);
+    }
+    return data as T;
   }
-  const data = (await res.json().catch(() => null)) as (T & { error?: { code: string; message: string } }) | null;
-  if (!res.ok) {
-    if (res.status >= 500 && !data?.error) throw new ApiError(res.status, "server", "The game server is unavailable right now.");
-    throw new ApiError(res.status, data?.error?.code ?? "error", data?.error?.message ?? `Request failed (${res.status}).`);
-  }
-  return data as T;
 }
 
 export interface Me {
@@ -140,9 +174,9 @@ export interface AmbitionView {
 
 export const api = {
   me: () => request<Me>("GET", "/api/auth/me"),
-  register: (username: string, email: string, password: string) => request<Me>("POST", "/api/auth/register", { username, email, password }),
+  register: (username: string, email: string, password: string) => request<Me>("POST", "/api/auth/register", { username, email, password }, { retryWake: true }),
   /** Sign in with a username or an email address. */
-  login: (identifier: string, password: string) => request<Me>("POST", "/api/auth/login", { identifier, password }),
+  login: (identifier: string, password: string) => request<Me>("POST", "/api/auth/login", { identifier, password }, { retryWake: true }),
   recovery: () => request<{ available: boolean; reason: string | null }>("GET", "/api/auth/recovery"),
   forgot: (identifier: string) => request<{ ok: boolean; available: boolean; message: string }>("POST", "/api/auth/forgot", { identifier }),
   resetPassword: (token: string, password: string) => request<Me>("POST", "/api/auth/reset", { token, password }),

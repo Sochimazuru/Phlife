@@ -3,7 +3,8 @@
 import { Briefcase, Bus, House, TreePalm, UsersRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { api, type Me } from "@/lib/api";
+import { api, onServerWaking, type Me } from "@/lib/api";
+import { CityBackdrop, dayPhase, phClock, useNow } from "@/components/CityBackdrop";
 import { ForgotForm, SignInForm, SignUpForm } from "@/components/AuthForms";
 
 // Only systems that are playable in this build are listed here.
@@ -22,6 +23,10 @@ export default function EntryPage() {
   const [checking, setChecking] = useState(true);
   const [serverDown, setServerDown] = useState(false);
   const [view, setView] = useState<View>("signup");
+  const [waking, setWaking] = useState(false);
+  useEffect(() => onServerWaking(setWaking), []);
+  const now = useNow();
+  const phase = now === null ? null : dayPhase(now);
 
   useEffect(() => {
     api
@@ -41,6 +46,7 @@ export default function EntryPage() {
 
   return (
     <main className="landing">
+      <CityBackdrop />
       <section className="landing-hero" aria-labelledby="hero-title">
         <div className="brand">
           <div className="brand-mark" aria-hidden="true">
@@ -50,6 +56,10 @@ export default function EntryPage() {
             PH<span>Life</span>
           </span>
         </div>
+        <p className="hero-eyebrow">
+          <span className="live-dot" aria-hidden="true" />
+          {now === null ? "A multiplayer life in Port Harcourt" : `In Port Harcourt it's ${phClock(now)}${phase === "night" ? ". The city never fully sleeps" : phase === "dusk" ? ". Evening's coming in" : phase === "dawn" ? ". The city is waking up" : ". The streets are busy"}`}
+        </p>
         <h1 id="hero-title">Make a life in Port Harcourt.</h1>
         <p className="lede">Explore the city, find your people, build a career and make a place of your own.</p>
         <ul className="landing-features">
@@ -93,7 +103,23 @@ export default function EntryPage() {
           </div>
         ) : (
           <>
-            {view !== "forgot" && <h2 className="auth-title">{view === "signup" ? "Create your account" : "Sign in"}</h2>}
+            {view !== "forgot" && (
+              <div className="auth-switcher" role="tablist" aria-label="New or returning player">
+                <button role="tab" aria-selected={view === "signup"} onClick={() => setView("signup")}>
+                  New player
+                </button>
+                <button role="tab" aria-selected={view === "signin"} onClick={() => setView("signin")}>
+                  Returning player
+                </button>
+              </div>
+            )}
+            {view !== "forgot" && <h2 className="auth-title">{view === "signup" ? "Create your account" : "Welcome back"}</h2>}
+            {view !== "forgot" && <p className="auth-sub">{view === "signup" ? "Pick a name, then choose how you look. It takes about a minute." : "Sign in to pick up where you left off."}</p>}
+            {waking && (
+              <p className="notice" role="status">
+                The game server is starting up. This can take up to a minute; your request will go through by itself.
+              </p>
+            )}
             <div key={view} className="auth-view">
               {view === "signup" && <SignUpForm onDone={go} onSwitch={() => setView("signin")} />}
               {view === "signin" && <SignInForm onDone={go} onSwitch={() => setView("signup")} onForgot={() => setView("forgot")} />}

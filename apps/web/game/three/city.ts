@@ -7,6 +7,7 @@ import { AD_CAMPAIGNS, AD_MARKET, rotationPeriod, COAST, FACING_DEG, edgeRoads, 
 import type { AssetLibrary, KitName } from "./assets";
 import { isPrefab, prefab } from "./prefabs";
 import { roofSheetTexture } from "./textures";
+import { freeSourceAfterUpload } from "./palette";
 
 const CHUNK = 96;
 const DEG = Math.PI / 180;
@@ -297,7 +298,8 @@ function atlas(slots: number, slotW: number, slotH: number) {
   const rows = Math.ceil(slots / cols);
   const canvas = document.createElement("canvas");
   canvas.width = cols * slotW;
-  canvas.height = THREE.MathUtils.ceilPowerOfTwo(rows * slotH);
+  // Exact height: WebGL2 mipmaps any size, and rounding up to a power of two left most of each atlas empty.
+  canvas.height = rows * slotH;
   const ctx = canvas.getContext("2d")!;
   const slot = (i: number) => ({ x: (i % cols) * slotW, y: Math.floor(i / cols) * slotH });
   const uv = (i: number) => {
@@ -337,7 +339,7 @@ function buildSigns(signs: { lot: Lot; text: string; bg: string; fg: string }[])
     ctx.textBaseline = "middle";
     ctx.fillText(s.text, x + 512, y + 66, 980);
   });
-  const tex = new THREE.CanvasTexture(A.canvas);
+  const tex = freeSourceAfterUpload(new THREE.CanvasTexture(A.canvas));
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
   const mat = new THREE.MeshLambertMaterial({ map: tex, emissive: new THREE.Color("#ffffff"), emissiveMap: tex, emissiveIntensity: 0.15 });
@@ -648,7 +650,7 @@ function buildDistrictLabels(): THREE.Mesh {
     if ("letterSpacing" in A.ctx) (A.ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = "18px";
     A.ctx.fillText(d.name, x + 512, y + 66, 1000);
   });
-  const tex = new THREE.CanvasTexture(A.canvas);
+  const tex = freeSourceAfterUpload(new THREE.CanvasTexture(A.canvas));
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
   const geoms = WORLD.districts.map((d, i) => {

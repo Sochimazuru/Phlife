@@ -6,7 +6,7 @@ import type { CharacterPreview } from "@/game/three/CharacterPreview";
 import { Avatar } from "./Avatar";
 
 /** Live 3D preview of the character (falls back to the flat portrait without WebGL). */
-export function CharacterPreview3D({ appearance, outfit, still = false, flat = false, size = { w: 220, h: 240 } }: { appearance: Appearance; outfit: string; still?: boolean; flat?: boolean; size?: { w: number; h: number } }) {
+export function CharacterPreview3D({ appearance, outfit, still = false, flat = false, size = { w: 220, h: 240 }, fluid = false }: { appearance: Appearance; outfit: string; still?: boolean; flat?: boolean; size?: { w: number; h: number }; /** Fill the parent's width; height comes from CSS (.avatar-stage.fluid). */ fluid?: boolean }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const previewRef = useRef<CharacterPreview | null>(null);
   const [failed, setFailed] = useState(flat);
@@ -45,8 +45,8 @@ export function CharacterPreview3D({ appearance, outfit, still = false, flat = f
 
   if (failed) return <Avatar appearance={appearance} outfit={outfit} size={96} />;
   return (
-    <div className="avatar-stage" style={{ width: size.w, maxWidth: "100%" }}>
-      <div ref={hostRef} style={{ width: "100%", height: size.h }} role="img" aria-label="3D preview of your character. Drag to turn it around." />
+    <div className={fluid ? "avatar-stage fluid" : "avatar-stage"} style={fluid ? undefined : { width: size.w, height: size.h }}>
+      <div ref={hostRef} className="avatar-host" role="img" aria-label="3D preview of your character. Drag to turn it around." />
       <button type="button" className="link-btn small avatar-reset" onClick={() => previewRef.current?.resetView()}>
         Face me
       </button>

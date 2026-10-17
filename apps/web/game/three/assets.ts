@@ -84,7 +84,7 @@ export class AssetLibrary {
     let done = 0;
     await Promise.all(
       kits.map(async (kit) => {
-        const gltf = await loader.loadAsync(`/assets/models/${kit}.glb`);
+        const gltf = await loader.loadAsync(`/assets/models/${kit}.glb?v=${process.env.NEXT_PUBLIC_ASSET_VERSION ?? "dev"}`);
         lib.ingest(kit, gltf.scene, gltf.animations);
         onProgress?.(++done / kits.length);
       }),

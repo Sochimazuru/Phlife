@@ -44,7 +44,16 @@ const CLIENT_EVENTS = {
   "map.zoom": { category: "map", props: z.object({ dir: z.enum(["in", "out", "fit"]) }).strict() },
   "cityboy.open": { category: "cityboy", props: z.object({}).strict() },
   "share.created": { category: "share", props: z.object({ kind: z.enum(["place", "position"]) }).strict() },
-  "client.error": { category: "health", props: z.object({ kind: z.enum(["webgl_context_lost", "render_fault", "asset_error", "script_error"]) }).strict() },
+  "client.error": {
+    category: "health",
+    props: z
+      .object({
+        kind: z.enum(["webgl_context_lost", "render_fault", "asset_error", "script_error", "load_failed", "load_timeout", "load_interrupted"]),
+        /** Which startup stage a load failure or timeout happened in. */
+        stage: z.enum(["models", "building", "graphics", "connecting"]).optional(),
+      })
+      .strict(),
+  },
   "client.reconnect": { category: "health", props: z.object({}).strict() },
 } as const;
 export const CLIENT_EVENT_NAMES = Object.keys(CLIENT_EVENTS) as (keyof typeof CLIENT_EVENTS)[];

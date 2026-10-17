@@ -71,6 +71,26 @@ export function recolorCells(canvas: HTMLCanvasElement, recolor: Partial<Record<
   }
 }
 
+/**
+ * For textures painted once and never redrawn: after the GPU upload, shrink the source canvas to 0 × 0 so
+ * its backing store is freed. Chrome keeps large canvases on the GPU, so otherwise each one is held twice
+ * (canvas + texture with mipmaps). The uploaded texture is unaffected. Don't use it on a texture that sets
+ * needsUpdate again later (the billboards): a re-upload would read an empty canvas.
+ */
+export function freeSourceAfterUpload<T extends THREE.Texture>(tex: T): T {
+  tex.onUpdate = () => {
+    const c = tex.image as HTMLCanvasElement | null;
+    if (c && typeof c.getContext === "function") releaseCanvas(c);
+    tex.onUpdate = null;
+  };
+  return tex;
+}
+
+/** Free a canvas's pixels now rather than whenever the garbage collector gets to it. */
+export function releaseCanvas(c: HTMLCanvasElement) {
+  c.width = c.height = 0;
+}
+
 export function canvasTexture(canvas: HTMLCanvasElement): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(canvas);
   t.colorSpace = THREE.SRGBColorSpace;

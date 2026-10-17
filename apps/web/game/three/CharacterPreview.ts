@@ -5,6 +5,10 @@ import type { Appearance } from "@phlife/shared";
 import { AssetLibrary } from "./assets";
 import { Avatar } from "./avatar";
 
+const DISC_R = 0.85;
+const POP_MS = 220;
+const REDUCED_MOTION = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
 export class CharacterPreview {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -21,16 +25,16 @@ export class CharacterPreview {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     host.appendChild(this.renderer.domElement);
-    this.renderer.domElement.style.display = "block";
+    // The canvas fills the host and never sizes it: sizing the host from the canvas (as a grid item did)
+    // fed the canvas width back into itself and left it at 300 or 600 px whatever the box was.
+    Object.assign(this.renderer.domElement.style, { display: "block", position: "absolute", inset: "0", width: "100%", height: "100%" });
     this.scene.add(new THREE.HemisphereLight("#e6f2ff", "#8a6a4a", 1.6));
     const sun = new THREE.DirectionalLight("#ffe6c2", 2.2);
     sun.position.set(3, 6, 5);
     this.scene.add(sun);
-    const disc = new THREE.Mesh(new THREE.CircleGeometry(1.1, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: "#0d1421", transparent: true, opacity: 0.12 }));
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(DISC_R, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: "#0d1421", transparent: true, opacity: 0.12 }));
     this.scene.add(disc);
-    // Framed so the whole character (head to shoes) fills most of the box.
-    this.camera.position.set(0, 1.35, 4.3);
-    this.camera.lookAt(0, 0.98, 0);
+    this.frameCamera();
     this.resize = new ResizeObserver(() => this.fit());
     this.resize.observe(host);
     this.fit();
@@ -103,6 +107,12 @@ export class CharacterPreview {
     this.avatar.setShadow(false);
     this.avatar.setHeading(heading);
     this.scene.add(this.avatar.root);
+    const box = new THREE.Box3().setFromObject(this.avatar.root);
+    if (Number.isFinite(box.max.y) && box.max.y > 0.5) {
+      this.height = box.max.y - Math.min(0, box.min.y);
+      this.frameCamera();
+    }
+    if (!this.still && heading !== 0.4) this.popUntil = performance.now() + POP_MS;
     if (this.still) this.avatar.update(0);
     this.drawSoon();
   }
@@ -111,12 +121,32 @@ export class CharacterPreview {
     const w = this.host.clientWidth || 220;
     const h = this.host.clientHeight || 240;
     this.renderer.setSize(w, h, false);
-    this.renderer.domElement.style.width = `${w}px`;
-    this.renderer.domElement.style.height = `${h}px`;
     this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
+    this.frameCamera();
     this.drawSoon();
   }
+
+  /** Character height in metres (from its bounding box once loaded). */
+  private height = 1.8;
+  /**
+   * Fit the whole character, head to shoes, plus the floor disc, whatever the box's shape: the camera backs off
+   * until both the height (with headroom) and the disc's width fit, and looks at the character's middle.
+   */
+  private frameCamera() {
+    const half = THREE.MathUtils.degToRad(this.camera.fov / 2);
+    const tanV = Math.tan(half);
+    const tanH = tanV * this.camera.aspect;
+    const cy = this.height * 0.5;
+    const byHeight = (this.height * 0.5 * 1.16) / tanV + DISC_R * 0.5;
+    const byWidth = (DISC_R * 1.08) / tanH;
+    const dist = Math.max(byHeight, byWidth);
+    this.camera.position.set(0, cy + dist * 0.07, dist);
+    this.camera.lookAt(0, cy - this.height * 0.03, 0);
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** New body: settle it in with a short ease instead of an instant swap (skipped in still mode). */
+  private popUntil = 0;
 
   private frame() {
     this.timer.update();
@@ -125,6 +155,10 @@ export class CharacterPreview {
       const m = this.avatar.root.children[0]!;
       if (!this.userTurned && this.dragX === null) this.avatar.setHeading(m.rotation.y + dt * 0.6);
       this.avatar.update(dt);
+      const left = this.popUntil - performance.now();
+      const t = left > 0 && !REDUCED_MOTION() ? 1 - left / POP_MS : 1;
+      const k = 0.94 + 0.06 * (1 - (1 - t) ** 3);
+      this.avatar.root.scale.setScalar(k);
     }
     this.renderer.render(this.scene, this.camera);
   }

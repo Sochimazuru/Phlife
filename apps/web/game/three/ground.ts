@@ -1,13 +1,14 @@
-// Ground: one painted texture for the whole district (8 px per metre) on a land mesh that leaves the
+// Ground: one painted texture for the whole district (2–3 px per metre by graphics tier) on a land mesh that leaves the
 // water open. Natural surfaces blend softly; paving stays crisp; buildings, walls and trees darken the
 // ground around them (baked contact occlusion); grass verges next to roads are worn to red laterite.
 import * as THREE from "three";
 import { COAST, FACING_DEG, MAP_H, MAP_W, S, SCATTER, SURFACE, WORLD, footprint, rng, type Rect } from "@phlife/shared";
+import { freeSourceAfterUpload, releaseCanvas } from "./palette";
 import { groundDetailTexture, paverTexture } from "./textures";
 
-// Texture pixels per metre. 4 keeps the 520 × 440 m city at 2080 × 1760 (≈15 MB of canvas) — fine on
-// phones; the tiled detail texture supplies close-up grain.
-const PPM = 4;
+// Texture pixels per metre, by graphics tier. The map is 760 × 760 m, so 4 px/m was a 3040² canvas plus a
+// texture of the same size with mipmaps (≈90 MB together); the tiled detail texture supplies close-up grain.
+export const GROUND_PPM = { high: 3, medium: 2.5, low: 2 } as const;
 
 /** Cells whose base is water (bridges and jetties sit above these). */
 export function waterBaseMask(): Uint8Array {
@@ -31,9 +32,9 @@ const NATURAL: Partial<Record<number, string>> = {
   [S.Plank]: "#6b6247",
 };
 
-function paintGround(): HTMLCanvasElement {
-  const W = MAP_W * PPM;
-  const H = MAP_H * PPM;
+function paintGround(PPM: number): HTMLCanvasElement {
+  const W = Math.round(MAP_W * PPM);
+  const H = Math.round(MAP_H * PPM);
   const canvas = document.createElement("canvas");
   canvas.width = W;
   canvas.height = H;
@@ -45,17 +46,27 @@ function paintGround(): HTMLCanvasElement {
   low.width = MAP_W;
   low.height = MAP_H;
   const lctx = low.getContext("2d")!;
-  for (let z = 0; z < MAP_H; z++)
-    for (let x = 0; x < MAP_W; x++) {
-      const s = SURFACE[z * MAP_W + x]!;
-      lctx.fillStyle = NATURAL[s] ?? NATURAL[S.Grass]!;
-      lctx.fillRect(x, z, 1, 1);
+  // Written as pixels in one pass: one fillRect per cell was ~580k canvas calls queued on the GPU.
+  const img = lctx.createImageData(MAP_W, MAP_H);
+  const rgb = new Map<number, [number, number, number]>();
+  for (let i = 0; i < MAP_W * MAP_H; i++) {
+    const s = SURFACE[i]!;
+    let c = rgb.get(s);
+    if (!c) {
+      const hex = NATURAL[s] ?? NATURAL[S.Grass]!;
+      c = [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
+      rgb.set(s, c);
     }
+    img.data.set(c, i * 4);
+    img.data[i * 4 + 3] = 255;
+  }
+  lctx.putImageData(img, 0, 0);
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
-  ctx.filter = "blur(6px)";
+  ctx.filter = `blur(${PPM * 1.5}px)`;
   ctx.drawImage(low, 0, 0, W, H);
   ctx.filter = "none";
+  releaseCanvas(low);
 
   // 2) Large-scale variation: lush and dry grass, bare laterite.
   const blot = (x: number, y: number, r: number, color: string) => {
@@ -86,8 +97,9 @@ function paintGround(): HTMLCanvasElement {
       );
       if (near && rand() < 0.55) blot((x + 0.5) * PPM, (z + 0.5) * PPM, (0.8 + rand() * 1.6) * PPM, "rgba(156,88,52,0.5)");
     }
-  // Fine speckle (grass blades, grit).
-  for (let i = 0; i < 160000; i++) {
+  // Fine speckle (grass blades, grit): the same density per square metre at every resolution.
+  const specks = Math.round(160000 * ((PPM * PPM) / 16));
+  for (let i = 0; i < specks; i++) {
     const x = rand() * W;
     const y = rand() * H;
     ctx.fillStyle = rand() < 0.5 ? "rgba(40,70,25,0.16)" : "rgba(220,214,150,0.14)";
@@ -106,13 +118,20 @@ function paintGround(): HTMLCanvasElement {
     [S.Compound]: pattern("#d6c3a5", 5, 1.6),
     [S.Promenade]: pattern("#d6c9b0", 7, 3),
   };
-  for (let z = 0; z < MAP_H; z++)
-    for (let x = 0; x < MAP_W; x++) {
+  // One rectangle per horizontal run of the same surface (not one per cell).
+  for (let z = 0; z < MAP_H; z++) {
+    let x = 0;
+    while (x < MAP_W) {
       const f = fills[SURFACE[z * MAP_W + x]!];
-      if (!f) continue;
-      ctx.fillStyle = f;
-      ctx.fillRect(x * PPM, z * PPM, PPM, PPM);
+      let end = x + 1;
+      while (end < MAP_W && fills[SURFACE[z * MAP_W + end]!] === f) end++;
+      if (f) {
+        ctx.fillStyle = f;
+        ctx.fillRect(x * PPM, z * PPM, (end - x) * PPM, PPM);
+      }
+      x = end;
     }
+  }
   // Grime and stains on paving.
   for (let i = 0; i < 500; i++) {
     const x = rand() * MAP_W;
@@ -160,10 +179,10 @@ export function addDetail(material: THREE.MeshLambertMaterial, detail: THREE.Tex
   material.customProgramCacheKey = () => `detail:${metresPerRepeat}:${strength}`;
 }
 
-export function buildGround(): THREE.Group {
+export function buildGround(ppm: number = GROUND_PPM.high): THREE.Group {
   const group = new THREE.Group();
   group.name = "ground";
-  const map = new THREE.CanvasTexture(paintGround());
+  const map = freeSourceAfterUpload(new THREE.CanvasTexture(paintGround(ppm)));
   map.colorSpace = THREE.SRGBColorSpace;
   map.flipY = false;
   map.anisotropy = 8;

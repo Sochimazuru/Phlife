@@ -4,13 +4,16 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { CharacterDTO } from "@phlife/shared";
 import { GameShell } from "@/components/GameShell";
-import { ApiError, api } from "@/lib/api";
+import { WorldLoading } from "@/components/WorldLoading";
+import { ApiError, api, onServerWaking } from "@/lib/api";
 import { GameProvider } from "@/lib/store";
 
 export default function PlayPage() {
   const router = useRouter();
   const [character, setCharacter] = useState<CharacterDTO | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [waking, setWaking] = useState(false);
+  useEffect(() => onServerWaking(setWaking), []);
 
   useEffect(() => {
     api
@@ -23,23 +26,23 @@ export default function PlayPage() {
       });
   }, [router]);
 
-  if (error) {
+  if (error || !character) {
     return (
-      <main className="loading-screen" role="alert">
-        <div>
-          <p style={{ fontSize: 18, fontWeight: 700 }}>{error}</p>
-          <button className="btn" onClick={() => location.reload()}>Try again</button>
-        </div>
-      </main>
-    );
-  }
-  if (!character) {
-    return (
-      <main className="loading-screen" role="status" aria-live="polite">
-        <div>
-          <div className="spinner" />
-          Loading New Creek Layout…
-        </div>
+      <main className="game-root">
+        <WorldLoading
+          characterReady={false}
+          title="Opening Port Harcourt"
+          stage={null}
+          progress={0.02}
+          net="connecting"
+          slow={false}
+          failed={error}
+          lighter={false}
+          waking={waking}
+          onRetry={() => location.reload()}
+          onLighter={() => location.reload()}
+          onBack={() => (location.href = "/")}
+        />
       </main>
     );
   }

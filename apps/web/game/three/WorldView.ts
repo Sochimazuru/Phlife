@@ -47,13 +47,14 @@ import type { RealtimeClient } from "../net";
 import { CruiseScene } from "./cruise";
 import { PLAYER_STAND, applyPose, buildAirport, landingPose, taxiInPath, taxiOutPath, taxiPose, takeoffPose, type AirportHandle, type Pose } from "./airport3d";
 import { buildAmbient, type AmbientHandle } from "./ambient";
-import { AssetLibrary } from "./assets";
+import { AssetLibrary, KIT_FILES } from "./assets";
 import { Avatar } from "./avatar";
 import { CameraRig, type CameraLimits } from "./camera";
 import { trackUi } from "@/lib/analytics";
 import { buildCity, type CityHandle, type PlayerAd } from "./city";
 import { mToPx, pxToM } from "./coords";
-import { buildGround } from "./ground";
+import { GROUND_PPM, buildGround } from "./ground";
+import { lighterQuality, recommendedQuality, type Quality } from "./quality";
 import { buildInterior, type InteriorHandle } from "./interior";
 import { buildRoads } from "./roads";
 import { buildStructures, flyoverHeight, type StructuresHandle } from "./structures";
@@ -89,6 +90,8 @@ export interface WorldBridge {
   serverOffsetMs(): number;
   onReady(): void;
   onProgress?(fraction: number, label: string): void;
+  /** A real startup stage began (models: detail is "loaded of total"). */
+  onStage?(stage: WorldStage, detail?: string): void;
   onGraphicsLost?(): void;
   /** Camera left the player (so the UI can show "recentre"). */
   onFollowChange?(following: boolean): void;
@@ -112,14 +115,15 @@ export interface WorldBridge {
   cameraMode?: "follow" | "free";
   /** Frames have been slow for a while on a tier the player didn't choose: suggest a lower one (never applied silently). */
   onSlow?(suggested: Quality): void;
+  /** The previous attempt to open the world never finished (the tab may have crashed): start one tier lower
+   *  unless the player chose a tier themselves. */
+  lighter?: boolean;
 }
 
-/** A sensible starting tier: software rendering → Low; small touch screens → Medium; otherwise High. */
-export function recommendedQuality(softwareGL: boolean): Quality {
-  if (softwareGL) return "low";
-  if (typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches && Math.min(window.innerWidth, window.innerHeight) < 700) return "medium";
-  return "high";
-}
+/** Startup stages, in order. Each one is real work (no timers). */
+export type WorldStage = "models" | "building" | "graphics" | "ready";
+
+export { lighterQuality, recommendedQuality } from "./quality";
 
 interface Actor {
   id: string;
@@ -142,7 +146,7 @@ interface Actor {
 }
 
 const LOCAL_SPEED = MOVE_SPEED * 0.92; // stay safely under the server's limit
-export type Quality = "high" | "medium" | "low";
+export type { Quality } from "./quality";
 
 const CITY_LIMITS: CameraLimits = { minDist: 16, maxDist: 260, bounds: { x0: -10, z0: -10, x1: MAP_W + 10, z1: MAP_H } };
 const VEHICLE_MODEL: Record<string, [string, number]> = {
@@ -270,6 +274,7 @@ export class WorldView {
       this.softwareGL = /swiftshader|llvmpipe|software/i.test(info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : "");
     }
     if (!this.qualityPinned) this.quality = recommendedQuality(this.softwareGL);
+    if (!this.qualityPinned && this.bridge.lighter) this.quality = lighterQuality(this.quality);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     // Shadows come from static geometry only (people and vehicles use blob shadows), so the shadow map is
@@ -293,15 +298,28 @@ export class WorldView {
     this.scene.add(this.sun, this.sun.target);
     this.applyQuality();
 
+    const mark = (stage: string) => {
+      const now = performance.now();
+      this.timings[stage] = Math.round(now - this.stageStart);
+      this.stageStart = now;
+    };
+    this.stageStart = performance.now();
+    this.bridge.onStage?.("models", `0 of ${KIT_FILES.length}`);
     this.bridge.onProgress?.(0.05, "Loading 3D models");
-    this.lib = await AssetLibrary.load((f) => this.bridge.onProgress?.(0.05 + f * 0.6, "Loading 3D models"));
+    this.lib = await AssetLibrary.load((f) => {
+      this.bridge.onProgress?.(0.05 + f * 0.6, "Loading 3D models");
+      this.bridge.onStage?.("models", `${Math.round(f * KIT_FILES.length)} of ${KIT_FILES.length}`);
+    });
     if (this.disposed) return;
+    mark("models");
+    this.bridge.onStage?.("building");
     this.bridge.onProgress?.(0.7, "Building Port Harcourt");
     await nextFrame();
-    const ground = buildGround();
+    const ground = buildGround(GROUND_PPM[this.quality]);
     const roads = buildRoads();
     this.water = buildWater();
     await nextFrame();
+    if (this.disposed) return;
     this.city = buildCity(this.lib);
     this.airport = buildAirport(this.lib);
     this.structures = buildStructures(this.lib);
@@ -342,13 +360,48 @@ export class WorldView {
     const queued = this.pending ?? [];
     this.pending = null;
     for (const m of queued) this.onNet(m);
-    // Compile shaders before the first visible frame to avoid a hitch.
-    if (!params.has("render")) this.renderer.compile(this.scene, this.rig.camera);
+    mark("building");
+    this.bridge.onStage?.("graphics");
+    this.bridge.onProgress?.(0.85, "Preparing graphics");
+    if (!params.has("render")) await this.warmUp();
+    if (this.disposed) return;
+    mark("graphics");
+    if (params.has("debug")) console.info("[phlife] world startup (ms)", JSON.stringify(this.timings));
+    this.bridge.onStage?.("ready");
     this.bridge.onProgress?.(1, "Ready");
     this.captureMode = params.has("capture");
     this.renderOff = params.get("render") === "off";
     if (!this.captureMode) this.start();
     this.bridge.onReady();
+  }
+
+  /** Startup stage durations in ms (diagnostics: shown with ?debug). */
+  readonly timings: Record<string, number> = {};
+  private stageStart = 0;
+
+  /**
+   * Upload textures and compile shaders before the first frame, a few at a time with a frame in between, so
+   * the loading screen stays responsive. Done all at once inside the first render, this was one ~6 s block
+   * on the main thread while the GPU process worked through it.
+   */
+  private async warmUp() {
+    const textures = new Set<THREE.Texture>();
+    this.scene.traverse((o) => {
+      const mat = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+      for (const m of Array.isArray(mat) ? mat : mat ? [mat] : []) for (const v of Object.values(m)) if (v instanceof THREE.Texture && !(v as THREE.Texture & { isRenderTargetTexture?: boolean }).isRenderTargetTexture) textures.add(v);
+    });
+    let n = 0;
+    for (const t of textures) {
+      if (this.disposed) return;
+      this.renderer.initTexture(t);
+      // Big canvases (ground, water, atlases) take one frame each; small swatches go in batches.
+      const img = t.image as { width?: number; height?: number } | null;
+      if ((img?.width ?? 0) * (img?.height ?? 0) >= 1024 * 1024 || ++n % 8 === 0) await nextFrame();
+    }
+    if (this.disposed) return;
+    // Parallel compilation where the browser supports it (KHR_parallel_shader_compile); otherwise this still
+    // resolves once every program is ready, without a long blocking compile() call.
+    await this.renderer.compileAsync(this.scene, this.rig.camera).catch(() => this.renderer.compile(this.scene, this.rig.camera));
   }
 
   dispose() {
@@ -373,6 +426,10 @@ export class WorldView {
       }
     });
     this.renderer?.dispose();
+    // Give the GPU memory back now (a later /play visit creates a new context; browsers cap live contexts).
+    // This loss is intentional, so it isn't reported as a graphics failure.
+    this.renderer?.domElement.removeEventListener("webglcontextlost", this.onContextLost);
+    this.renderer?.forceContextLoss();
     this.renderer?.domElement.remove();
   }
 

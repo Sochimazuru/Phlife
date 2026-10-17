@@ -4,6 +4,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { MAP_H, MAP_W, S, SURFACE, WORLD } from "@phlife/shared";
 import { WATER_Y } from "./coords";
 import { waterBaseMask } from "./ground";
+import { freeSourceAfterUpload, releaseCanvas } from "./palette";
 import { plankTexture, waterNormalTexture } from "./textures";
 
 export interface WaterHandle {
@@ -58,7 +59,9 @@ function shallowsTexture(water: Uint8Array): THREE.CanvasTexture {
   fc.fillStyle = "rgba(235, 245, 240, 0.55)";
   fc.fillRect(0, 0, W, H);
   ctx.drawImage(foam, 0, 0);
-  const t = new THREE.CanvasTexture(out);
+  releaseCanvas(land);
+  releaseCanvas(foam);
+  const t = freeSourceAfterUpload(new THREE.CanvasTexture(out));
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }

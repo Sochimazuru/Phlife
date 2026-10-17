@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Check, Flag } from "lucide-react";
 import { AMBITIONS, AMBITION_FOR_PATH, LIFE_PATHS, QUESTIONS, suggestPath, type CharacterDTO, type LifePathId } from "@phlife/shared";
 import { api } from "@/lib/api";
@@ -21,9 +21,31 @@ function reasons(answers: Record<string, string>, path: LifePathId): string[] {
  * Life path + ambition. Five quick questions, one at a time; then a suggestion with its reasons, which the
  * player can change, and a long-term ambition whose milestones appear in Goals. Nothing here locks content.
  */
-export function LifePathPicker({ initial, onDone, onSkip, submitLabel = "Start" }: { initial?: LifePathId | null; onDone: (c: CharacterDTO, message: string) => void; onSkip?: () => void; submitLabel?: string }) {
+export function LifePathPicker({
+  initial,
+  onDone,
+  onSkip,
+  onStepChange,
+  submitLabel = "Start",
+}: {
+  initial?: LifePathId | null;
+  onDone: (c: CharacterDTO, message: string) => void;
+  onSkip?: () => void;
+  /** Progress through the questions and the result (at of total), for a surrounding progress bar. */
+  onStepChange?: (at: number, of: number) => void;
+  submitLabel?: string;
+}) {
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [step, setStep] = useState(0); // 0..QUESTIONS.length-1 = questions; QUESTIONS.length = result
+  // Which way the last move went, so the next card slides in from the right side.
+  const [dir, setDir] = useState<"fwd" | "back">("fwd");
+  const go = (to: number) => {
+    setDir(to < step ? "back" : "fwd");
+    setStep(Math.max(0, Math.min(to, QUESTIONS.length)));
+  };
+  const stepChange = useRef(onStepChange);
+  stepChange.current = onStepChange;
+  useEffect(() => stepChange.current?.(step, QUESTIONS.length), [step]);
   const [choice, setChoice] = useState<LifePathId | null>(initial ?? null);
   const [ambition, setAmbition] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -36,12 +58,37 @@ export function LifePathPicker({ initial, onDone, onSkip, submitLabel = "Start" 
   const top = Math.max(1, ...Object.values(scores));
   const why = reasons(answers, suggested);
 
+  const root = useRef<HTMLDivElement>(null);
+  const advance = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (advance.current) clearTimeout(advance.current);
+  }, []);
   const pick = (optId: string) => {
     audio.play("select");
     setAnswers((a) => ({ ...a, [q.id]: optId }));
     // Advance after the press registers visually; no artificial delay beyond one short beat.
-    setTimeout(() => setStep((s) => Math.min(s + 1, QUESTIONS.length)), 140);
+    if (advance.current) clearTimeout(advance.current);
+    const from = step;
+    advance.current = setTimeout(() => {
+      setDir("fwd");
+      setStep((s) => (s === from ? Math.min(s + 1, QUESTIONS.length) : s));
+    }, 160);
   };
+  // Keys 1–4 pick an answer (shown on each card), so the questions can be answered from the keyboard.
+  useEffect(() => {
+    if (atResult) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.altKey || e.ctrlKey || e.metaKey || (e.target as HTMLElement | null)?.closest?.("input, textarea")) return;
+      // Only from within the questions, or the setup page itself (never the game's own keys behind a panel).
+      const el = root.current;
+      if (!el || !(el.contains(e.target as Node) || (e.target === document.body && el.closest(".entry")))) return;
+      const i = Number(e.key) - 1;
+      const opt = q.options[i];
+      if (Number.isInteger(i) && opt) pick(opt.id);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
 
   const submit = async () => {
     setSaving(true);
@@ -58,13 +105,13 @@ export function LifePathPicker({ initial, onDone, onSkip, submitLabel = "Start" 
 
   if (!atResult) {
     return (
-      <div className="lifepath">
+      <div className="lifepath" ref={root}>
         <div className="lp-progress" aria-hidden="true">
           {QUESTIONS.map((x, i) => (
             <span key={x.id} className={i < step ? "done" : i === step ? "now" : ""} />
           ))}
         </div>
-        <fieldset key={q.id} className="lp-question">
+        <fieldset key={q.id} className={`lp-question ${dir}`}>
           <legend>
             <span className="lp-count">
               Question {step + 1} of {QUESTIONS.length}
@@ -72,17 +119,19 @@ export function LifePathPicker({ initial, onDone, onSkip, submitLabel = "Start" 
             {q.text}
           </legend>
           <div className="lp-options" role="radiogroup" aria-label={q.text}>
-            {q.options.map((o) => (
-              <button type="button" key={o.id} className="lp-option" role="radio" aria-checked={answers[q.id] === o.id} onClick={() => pick(o.id)}>
-                <span>{o.label}</span>
-                {answers[q.id] === o.id && <Check size={16} aria-hidden="true" />}
+            {q.options.map((o, i) => (
+              <button type="button" key={o.id} className="lp-option" role="radio" aria-checked={answers[q.id] === o.id} onClick={() => pick(o.id)} style={{ animationDelay: `${40 + i * 35}ms` }}>
+                <span className="lp-key" aria-hidden="true">
+                  {answers[q.id] === o.id ? <Check size={14} /> : i + 1}
+                </span>
+                <span className="lp-label">{o.label}</span>
               </button>
             ))}
           </div>
         </fieldset>
         <div className="lp-nav">
           {step > 0 ? (
-            <button type="button" className="btn ghost small" onClick={() => setStep((s) => s - 1)}>
+            <button type="button" className="btn ghost small" onClick={() => go(step - 1)}>
               <ArrowLeft size={15} aria-hidden="true" /> Back
             </button>
           ) : onSkip ? (
@@ -93,7 +142,7 @@ export function LifePathPicker({ initial, onDone, onSkip, submitLabel = "Start" 
             <span />
           )}
           {answers[q.id] && (
-            <button type="button" className="btn secondary small" onClick={() => setStep((s) => s + 1)}>
+            <button type="button" className="btn secondary small" onClick={() => go(step + 1)}>
               Next
             </button>
           )}
@@ -104,7 +153,7 @@ export function LifePathPicker({ initial, onDone, onSkip, submitLabel = "Start" 
 
   const sp = LIFE_PATHS.find((p) => p.id === suggested)!;
   return (
-    <div className="lifepath">
+    <div className="lifepath lp-result">
       <section className="lp-suggest" aria-label="Suggested path">
         <small>Suggested for you</small>
         <b>{sp.name}</b>
@@ -158,7 +207,7 @@ export function LifePathPicker({ initial, onDone, onSkip, submitLabel = "Start" 
         </p>
       )}
       <div className="lp-nav">
-        <button type="button" className="btn ghost small" onClick={() => setStep(QUESTIONS.length - 1)}>
+        <button type="button" className="btn ghost small" onClick={() => go(QUESTIONS.length - 1)}>
           <ArrowLeft size={15} aria-hidden="true" /> Back
         </button>
         <button type="button" className="btn warm" disabled={saving} onClick={submit}>

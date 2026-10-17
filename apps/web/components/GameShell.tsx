@@ -22,9 +22,10 @@ import {
   venueAccess,
 } from "@phlife/shared";
 import type { NetStatus, RealtimeClient as RC } from "@/game/net";
-import type { JourneyState, PlacementState } from "@/game/three/WorldView";
-import { api, type SharePreview } from "@/lib/api";
+import type { JourneyState, PlacementState, WorldStage } from "@/game/three/WorldView";
+import { api, onServerWaking, type SharePreview } from "@/lib/api";
 import { trackUi } from "@/lib/analytics";
+import { beginWorldLoad, endWorldLoad } from "@/lib/loadGuard";
 import { audio, type AmbienceName } from "@/lib/audio";
 import { useGame } from "@/lib/store";
 import { Hud } from "./Hud";
@@ -56,6 +57,7 @@ import { MissionsPanel } from "./panels/MissionsPanel";
 import { ProfilePanel } from "./panels/ProfilePanel";
 import { BagPanel } from "./panels/BagPanel";
 import { Joystick } from "./Joystick";
+import { WorldLoading } from "./WorldLoading";
 import { VenuePanel } from "./panels/VenuePanel";
 
 type PanelId =
@@ -175,8 +177,17 @@ export function GameShell() {
   const offsetRef = useRef(serverOffsetMs);
   offsetRef.current = serverOffsetMs;
   const [status, setStatus] = useState<NetStatus>("connecting");
-  const [ready, setReady] = useState(false);
+  // The world is built and drawing (worldReady); the player enters once the game server has also welcomed
+  // them (entered stays true through later reconnects, which the HUD shows instead).
+  const [worldReady, setWorldReady] = useState(false);
+  const [entered, setEntered] = useState(false);
+  const ready = entered;
   const [progress, setProgress] = useState<{ f: number; label: string }>({ f: 0, label: "Starting" });
+  const [stage, setStage] = useState<{ stage: WorldStage | null; detail?: string }>({ stage: null });
+  const [lighter, setLighter] = useState(false);
+  const stageRef = useRef<WorldStage | null>(null);
+  const [waking, setWaking] = useState(false);
+  useEffect(() => onServerWaking(setWaking), []);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [mode, setMode] = useState<"3d" | "2d">("3d");
   const [near, setNear] = useState<Venue | null>(null);
@@ -224,6 +235,12 @@ export function GameShell() {
     let cancelled = false;
     let net: RC | null = null;
     let dispose: (() => void) | null = null;
+    // An earlier attempt that never finished (crash, out of memory, tab killed while loading) → lighter tier.
+    const unfinished = beginWorldLoad();
+    if (unfinished > 0) {
+      setLighter(true);
+      trackUi("client.error", { kind: "load_interrupted" });
+    }
     (async () => {
       try {
         const params = new URLSearchParams(location.search);
@@ -290,12 +307,17 @@ export function GameShell() {
           onPlayerTap: (id: string) => setPanel(`profile:${id}`),
           onPlayers: setPlayers,
           serverOffsetMs: () => offsetRef.current,
-          onReady: () => setReady(true),
+          onReady: () => setWorldReady(true),
           onFootstep: () => audio.play("footstep"),
           quality: ui.value.graphics,
           cameraMode: ui.value.camera,
           onSlow: (q: "low" | "medium" | "high") => toast("info", `The city is running slowly on this device. Graphics: ${q[0]!.toUpperCase()}${q.slice(1)} (Settings → Gameplay) would be smoother.`),
           onProgress: (f: number, label: string) => setProgress({ f, label }),
+          onStage: (st: WorldStage, detail?: string) => {
+            stageRef.current = st;
+            setStage({ stage: st, detail });
+          },
+          lighter: unfinished > 0,
           onGraphicsLost: () => setLoadError("The graphics device was reset. Reload to continue playing."),
           onFollowChange: setFollowing,
           onArea: setArea,
@@ -341,6 +363,7 @@ export function GameShell() {
           // Connect while the 3D assets load; the world queues messages until it is ready.
           const connecting = net.connect();
           await view.init();
+          if (cancelled) return;
           setRecommended(view.recommended);
           const savedView = readView();
           if (savedView !== "above") view.setView(savedView);
@@ -349,8 +372,17 @@ export function GameShell() {
         }
         if (!cancelled) await net.connect();
       } catch (err) {
+        if (cancelled) return;
         console.error(err);
-        setLoadError("The game world failed to load. Your browser may not support 3D graphics (WebGL).");
+        const st = stageRef.current;
+        trackUi("client.error", { kind: "load_failed", ...(st && st !== "ready" ? { stage: st } : {}) });
+        setLoadError(
+          st === "models"
+            ? "The city's 3D models didn't download. Check your connection, then try again."
+            : st === "building" || st === "graphics"
+              ? "Your device couldn't set up the city's graphics. Try lighter graphics, or close other tabs and try again."
+              : "The game world failed to load. Your browser may not support 3D graphics (WebGL).",
+        );
       }
     })();
     return () => {
@@ -473,12 +505,50 @@ export function GameShell() {
   }, [journey?.journey, space.interior]);
   useEffect(() => () => audio.setAmbience(null), []);
 
-  // If entering the city takes unusually long, offer a way out instead of spinning forever.
+  // Enter once the world is drawn and the server has welcomed us (the 2D fallback has no connection gate).
   useEffect(() => {
-    if (ready) return setSlow(false);
+    if (entered || !worldReady || (status !== "online" && mode !== "2d")) return;
+    setEntered(true);
+    endWorldLoad();
+  }, [entered, worldReady, status, mode]);
+  // Leaving on purpose while it's still loading isn't an interrupted load.
+  useEffect(() => {
+    const leave = () => endWorldLoad();
+    window.addEventListener("pagehide", leave);
+    return () => window.removeEventListener("pagehide", leave);
+  }, []);
+
+  // If entering the city takes unusually long, offer a way out instead of spinning forever; after 3 minutes
+  // stop waiting and say what failed (the work may still finish: if it does, the player goes straight in).
+  const [timedOut, setTimedOut] = useState(false);
+  useEffect(() => {
+    if (ready) {
+      setSlow(false);
+      setTimedOut(false);
+      return;
+    }
     const t = setTimeout(() => setSlow(true), 45_000);
-    return () => clearTimeout(t);
+    const t2 = setTimeout(() => {
+      setTimedOut(true);
+      const st = stageRef.current;
+      trackUi("client.error", { kind: "load_timeout", stage: st === "ready" || !st ? "connecting" : st });
+    }, 180_000);
+    return () => {
+      clearTimeout(t);
+      clearTimeout(t2);
+    };
   }, [ready]);
+  const retryLoad = () => location.reload();
+  const retryLighter = () => {
+    const cur = ui.value.graphics ?? recommended ?? "high";
+    ui.set({ graphics: cur === "high" ? "medium" : "low" });
+    // Give the settings sync a moment to leave, then reload.
+    setTimeout(() => location.reload(), 300);
+  };
+  const leaveLoad = () => {
+    endWorldLoad();
+    location.href = "/";
+  };
   const freshStart = character.stats.venuesEntered === 0 && character.stats.activities === 0;
 
   // Optional diagnostics: add ?debug=1 to the URL.
@@ -910,44 +980,34 @@ export function GameShell() {
         </div>
       )}
 
-      {!ready && !loadError && (
-        <div className="loading-screen" role="status" aria-live="polite">
-          <div className="loading-card">
-            <div className="loading-mark" aria-hidden="true">
-              <Compass size={24} />
-            </div>
-            <h2>{freshStart ? "Getting your home ready" : "Loading"}</h2>
-            <div className="loadbar" aria-hidden="true">
-              <div style={{ transform: `scaleX(${Math.max(0.04, progress.f)})` }} />
-            </div>
-            {slow && (
-              <div className="loading-slow">
-                <p>This is taking longer than usual. A slow connection or a busy computer can do this.</p>
-                <div>
-                  <button className="btn small" onClick={() => location.reload()}>
-                    Try again
-                  </button>
-                  <button className="btn small secondary" onClick={() => (location.href = "/")}>
-                    Back
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
+      {!ready && (
+        <WorldLoading
+          title={freshStart ? "Getting your home ready" : "Opening Port Harcourt"}
+          stage={stage.stage}
+          detail={stage.detail}
+          progress={progress.f}
+          net={status}
+          slow={slow}
+          failed={loadError ?? (timedOut ? (stage.stage === "ready" ? "The game server didn't answer in time." : "Opening the city took too long and was stopped.") : null)}
+          lighter={lighter}
+          waking={waking}
+          onRetry={retryLoad}
+          onLighter={retryLighter}
+          onBack={leaveLoad}
+        />
       )}
-      {loadError && (
+      {ready && loadError && (
         <div className="loading-screen" role="alert">
           <div className="loading-card">
-            <h2>Couldn&apos;t open the city</h2>
+            <h2>Couldn&apos;t continue</h2>
             <p className="loading-error">{loadError}</p>
             <div className="loading-slow">
               <div>
                 <button className="btn small" onClick={() => location.reload()}>
-                  Try again
+                  Reload
                 </button>
-                <button className="btn small secondary" onClick={() => (location.href = "/")}>
-                  Back
+                <button className="btn small secondary" onClick={retryLighter}>
+                  Reload with lighter graphics
                 </button>
               </div>
             </div>

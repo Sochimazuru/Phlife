@@ -69,6 +69,16 @@ describe("client analytics events", () => {
     expect((await new Client(srv.url).post("/api/analytics/events", { sessionId: "sess_abcdefgh", events: [{ id: eid(), name: "phone.open", props: {} }] })).status).toBe(401);
   });
 
+  it("accepts the world-startup failure reports (kind and stage only, nothing free-form)", async () => {
+    const p = await newPlayer(srv.url);
+    const send = (props: unknown) => p.client.post<{ accepted: number }>("/api/analytics/events", { sessionId: "sess_abcdefgh", events: [{ id: eid(), name: "client.error", props }] });
+    expect((await send({ kind: "load_interrupted" })).body.accepted).toBe(1);
+    expect((await send({ kind: "load_timeout", stage: "models" })).body.accepted).toBe(1);
+    expect((await send({ kind: "load_failed", stage: "graphics" })).body.accepted).toBe(1);
+    expect((await send({ kind: "load_failed", stage: "somewhere" })).status).toBe(400);
+    expect((await send({ kind: "load_failed", message: "TypeError at line 3" })).status).toBe(400);
+  });
+
   it("rate-limits a flood of event batches", async () => {
     const p = await newPlayer(srv.url);
     let limited = false;
