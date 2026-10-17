@@ -120,6 +120,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const appEnvRaw = (env.APP_ENV ?? "").trim().toLowerCase();
   const appEnv: AppEnv = (["development", "test", "staging", "production"] as const).find((e) => e === appEnvRaw) ?? (nodeEnv === "production" ? "production" : nodeEnv === "test" ? "test" : "development");
   const databaseUrl = env.DATABASE_URL || "pglite://data/pglite";
+  // Staging must never quietly fall back to the local embedded database.
+  if (appEnv === "staging" && databaseUrl.startsWith("pglite://")) {
+    throw new Error("APP_ENV=staging needs DATABASE_URL to point at the staging PostgreSQL database (postgres://…), not PGlite.");
+  }
   if (appEnv === "production") {
     // A public server keeps its data in managed PostgreSQL, not in an embedded file on one machine's disk.
     if (databaseUrl.startsWith("pglite://") && env.ALLOW_PGLITE_IN_PRODUCTION !== "yes") {

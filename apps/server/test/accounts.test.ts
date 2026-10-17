@@ -195,6 +195,14 @@ describe("production configuration guards", () => {
     expect(ok.billing.enabled).toBe(false);
     expect(() => loadConfig({ ...base, SESSION_SECRET: "", DATABASE_URL: "postgres://u:p@db.internal/phlife" })).toThrow(/SESSION_SECRET/);
   });
+
+  it("refuses to run staging on PGlite (no silent fallback when DATABASE_URL is missing)", () => {
+    const base = { APP_ENV: "staging", NODE_ENV: "production", SESSION_SECRET: "s".repeat(64), ALLOWED_ORIGINS: "https://staging.example.test" };
+    expect(() => loadConfig(base)).toThrow(/staging PostgreSQL/);
+    expect(() => loadConfig({ ...base, DATABASE_URL: "pglite://data/pglite" })).toThrow(/staging PostgreSQL/);
+    expect(loadConfig({ ...base, DATABASE_URL: "postgres://u:p@db.internal/phlife", TRUST_PROXY: "3" }).trustProxy).toBe(3);
+    expect(loadConfig({ ...base, DATABASE_URL: "postgres://u:p@db.internal/phlife" }).trustProxy).toBe("loopback");
+  });
 });
 
 describe("wallet statement", () => {
