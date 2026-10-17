@@ -17,6 +17,7 @@ import { parseEnv } from "node:util";
 import { REPO_ROOT } from "../config";
 import { openDb, type Db, type Queryable } from "./adapter";
 import { MIGRATIONS_DIR, migrate } from "./migrate";
+import { TEST_PREFIXES, tagTestAccounts } from "./testAccounts";
 
 export interface StagingTarget {
   host: string;
@@ -241,7 +242,19 @@ async function main() {
       if (bad.length || v.rlsOff.length || Object.values(r).some((ok) => !ok)) process.exitCode = 1;
       return;
     }
-    throw new Error(`Unknown command "${cmd}". Use check, migrate [--apply] or verify.`);
+    if (cmd === "tag-test") {
+      const r = await tagTestAccounts(db, apply);
+      console.log(`[staging] test-account prefixes: ${TEST_PREFIXES.join(", ")} (protected and admin accounts are never touched${r.before.protectedMatching ? `; ${r.before.protectedMatching} protected match skipped` : ""})`);
+      console.log(`[staging] before: ${r.before.matching} matching account(s), ${r.before.tagged} already tagged · ${r.before.others} other account(s), ${r.before.othersTagged} of them tagged`);
+      if (!apply) {
+        console.log(`[staging] DRY RUN — would tag ${r.changed} account(s). Nothing changed. Re-run with --apply.`);
+        return;
+      }
+      console.log(`[staging] tagged ${r.changed} account(s) · after: ${r.after.matching} matching, ${r.after.tagged} tagged · other accounts: ${r.after.others}, ${r.after.othersTagged} tagged`);
+      console.log(`[staging] unchanged except the flag: matching accounts ${r.matchingDataUnchanged ? "yes" : "NO"} · other accounts ${r.othersUnchanged && r.othersTaggedUnchanged ? "yes" : "NO"}`);
+      return;
+    }
+    throw new Error(`Unknown command "${cmd}". Use check, migrate [--apply], verify or tag-test [--apply].`);
   } finally {
     await db.close();
   }

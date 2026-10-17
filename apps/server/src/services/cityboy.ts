@@ -50,7 +50,8 @@ export async function finishRun(db: Db, userId: string, input: z.infer<typeof Fi
 
 export async function cityboyBoard(db: Db, userId: string) {
   const top = await db.query<{ name: string; best: number }>(
-    "SELECT c.name, max(r.score)::int AS best FROM cityboy_runs r JOIN characters c ON c.user_id = r.user_id WHERE r.score > 0 GROUP BY c.name ORDER BY best DESC LIMIT 10",
+    // Test accounts (users.is_test) never appear on the public leaderboard.
+    "SELECT c.name, max(r.score)::int AS best FROM cityboy_runs r JOIN characters c ON c.user_id = r.user_id JOIN users u ON u.id = r.user_id WHERE r.score > 0 AND NOT u.is_test GROUP BY c.name ORDER BY best DESC LIMIT 10",
   );
   const [{ best }] = (await db.query<{ best: number }>("SELECT coalesce(max(score), 0)::int AS best FROM cityboy_runs WHERE user_id = $1", [userId])) as [{ best: number }];
   return { top: top.map((t) => ({ name: t.name, best: Number(t.best) })), best: Number(best), rules: CITYBOY_REWARD };

@@ -35,7 +35,8 @@
     "e2e": "node --test apps/web/e2e/smoke.e2e.mjs",
     "assets:fetch": "node scripts/assets/fetch.mjs",
     "assets:build": "node scripts/assets/build.mjs",
-    "admin": "npm run admin -w @phlife/server --"
+    "admin": "npm run admin -w @phlife/server --",
+    "db:staging:tag-test": "npm run db:staging -w @phlife/server -- tag-test"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

@@ -43,6 +43,8 @@ export default function AdminPage() {
   const [page, setPage] = useState(0);
   const [nonce, setNonce] = useState(0);
   const [load, setLoad] = useState<Load<unknown>>({ state: "loading" });
+  /** Player metrics leave out accounts tagged as test accounts unless this is on. */
+  const [includeTest, setIncludeTest] = useState(false);
 
   useEffect(() => {
     fetch("/api/admin/me")
@@ -62,7 +64,7 @@ export default function AdminPage() {
   const fetchSection = useCallback(async () => {
     if (gate.state !== "ok") return;
     setLoad({ state: "loading" });
-    const qs = section === "audit" ? `?page=${page}` : `?from=${encodeURIComponent(range.from.toISOString())}&to=${encodeURIComponent(range.to.toISOString())}`;
+    const qs = section === "audit" ? `?page=${page}` : `?from=${encodeURIComponent(range.from.toISOString())}&to=${encodeURIComponent(range.to.toISOString())}${includeTest ? "&includeTest=1" : ""}`;
     try {
       const r = await fetch(`/api/admin/${section}${qs}`);
       const body = await r.json().catch(() => ({}));
@@ -71,7 +73,7 @@ export default function AdminPage() {
     } catch (e) {
       setLoad({ state: "error", message: e instanceof Error ? e.message : "Couldn't load this section." });
     }
-  }, [gate.state, section, page, range]);
+  }, [gate.state, section, page, range, includeTest]);
   useEffect(() => {
     void fetchSection();
   }, [fetchSection]);
@@ -136,6 +138,11 @@ export default function AdminPage() {
                 </span>
               )}
             </div>
+          )}
+          {section !== "audit" && section !== "health" && (
+            <label className="adm-toggle" title="Test accounts are tagged users.is_test (for example stg_ and e2e_ accounts on staging)">
+              <input type="checkbox" checked={includeTest} onChange={(e) => setIncludeTest(e.target.checked)} /> Include test accounts
+            </label>
           )}
           <button className="adm-icon" aria-label="Reload" onClick={() => setNonce((x) => x + 1)}>
             <RefreshCw size={16} />
@@ -310,10 +317,16 @@ interface OverviewData {
   realtimeConnections: number;
   retentionD7: { cohort: number; retained: number; rate: number | null };
   activeSeries: { day: string; users: number }[];
+  testAccounts?: { tagged: number; included: boolean };
 }
 function Overview({ d }: { d: OverviewData }) {
   return (
     <>
+      {d.testAccounts && d.testAccounts.tagged > 0 && (
+        <p className="adm-note" data-testid="test-accounts-note">
+          {d.testAccounts.included ? `Including ${num(d.testAccounts.tagged)} test account(s).` : `${num(d.testAccounts.tagged)} test account(s) are left out of these figures.`} Turn on “Include test accounts” to count them.
+        </p>
+      )}
       <p className="adm-note">Usage tracking began {d.trackingStartedAt ? new Date(d.trackingStartedAt).toLocaleString() : "recently"}. Earlier activity appears only where the game already kept records (accounts, ledger).</p>
       <div className="adm-grid">
         <Stat label="Registered accounts" value={num(d.users)} hint={`${num(d.characters)} with a character`} source="table" />

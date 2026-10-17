@@ -109,18 +109,29 @@ export async function ingestClient(db: Db, userId: string, input: z.infer<typeof
 export const RangeInput = z.object({
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
+  /** "1": count accounts tagged as test accounts (users.is_test) too. By default they're left out. */
+  includeTest: z.enum(["0", "1"]).optional(),
 });
 export interface Range {
   from: Date;
   to: Date;
+  /** Count test accounts (users.is_test) in player metrics. Default false: real players only. */
+  includeTest?: boolean;
 }
+
+/**
+ * SQL condition (prefixed with AND) that leaves out rows belonging to test accounts, for the user-id column
+ * given. Empty when the range asks to include test accounts. Column names are fixed strings in this file,
+ * never user input.
+ */
+export const realOnly = (r: Pick<Range, "includeTest">, col: string) => (r.includeTest ? "" : ` AND ${col} NOT IN (SELECT id FROM users WHERE is_test)`);
 /** Default: the last 30 days. Ranges are capped at 366 days. */
 export function toRange(q: z.infer<typeof RangeInput>, now = Date.now()): Range {
   const to = q.to && !Number.isNaN(q.to.getTime()) ? q.to : new Date(now);
   let from = q.from && !Number.isNaN(q.from.getTime()) ? q.from : new Date(to.getTime() - 30 * 86_400_000);
   if (from > to) throw new GameError("bad_range", "The start date must be before the end date.");
   if (to.getTime() - from.getTime() > 366 * 86_400_000) from = new Date(to.getTime() - 366 * 86_400_000);
-  return { from, to };
+  return { from, to, includeTest: q.includeTest === "1" };
 }
 
 const n = (v: unknown) => Number(v ?? 0);
@@ -134,21 +145,21 @@ async function one(db: Queryable, sql: string, params: unknown[]): Promise<Row> 
 async function activeSeries(db: Queryable, r: Range) {
   const rows = await db.query<{ day: string; users: number }>(
     `SELECT to_char(day, 'YYYY-MM-DD') AS day, count(DISTINCT user_id)::int AS users FROM (
-       SELECT date_trunc('day', created_at) AS day, user_id FROM analytics_events WHERE created_at >= $1 AND created_at < $2 AND user_id IS NOT NULL
+       SELECT date_trunc('day', created_at) AS day, user_id FROM analytics_events WHERE created_at >= $1 AND created_at < $2 AND user_id IS NOT NULL${realOnly(r, "user_id")}
        UNION ALL
-       SELECT date_trunc('day', created_at), user_id FROM ledger WHERE created_at >= $1 AND created_at < $2
+       SELECT date_trunc('day', created_at), user_id FROM ledger WHERE created_at >= $1 AND created_at < $2${realOnly(r, "user_id")}
      ) a GROUP BY day ORDER BY day`,
     [r.from, r.to],
   );
   return rows.map((x) => ({ day: x.day, users: n(x.users) }));
 }
 
-async function distinctActive(db: Queryable, from: Date, to: Date): Promise<number> {
+async function distinctActive(db: Queryable, from: Date, to: Date, r: Pick<Range, "includeTest">): Promise<number> {
   const row = await one(
     db,
     `SELECT count(DISTINCT user_id)::int AS n FROM (
-       SELECT user_id FROM analytics_events WHERE created_at >= $1 AND created_at < $2 AND user_id IS NOT NULL
-       UNION ALL SELECT user_id FROM ledger WHERE created_at >= $1 AND created_at < $2
+       SELECT user_id FROM analytics_events WHERE created_at >= $1 AND created_at < $2 AND user_id IS NOT NULL${realOnly(r, "user_id")}
+       UNION ALL SELECT user_id FROM ledger WHERE created_at >= $1 AND created_at < $2${realOnly(r, "user_id")}
      ) a`,
     [from, to],
   );
@@ -156,17 +167,18 @@ async function distinctActive(db: Queryable, from: Date, to: Date): Promise<numb
 }
 
 export async function overview(db: Queryable, r: Range, online: number) {
-  const totals = await one(db, "SELECT count(*)::int AS users, count(*) FILTER (WHERE created_at >= $1 AND created_at < $2)::int AS new_users FROM users", [r.from, r.to]);
-  const chars = await one(db, "SELECT count(*)::int AS n FROM characters", []);
-  const sessions = await one(db, "SELECT count(*)::int AS logins FROM analytics_events WHERE name IN ('session.login', 'session.register') AND created_at >= $1 AND created_at < $2", [r.from, r.to]);
-  const conns = await one(db, "SELECT count(*)::int AS n FROM analytics_events WHERE name = 'ws.connect' AND created_at >= $1 AND created_at < $2", [r.from, r.to]);
+  const totals = await one(db, `SELECT count(*)::int AS users, count(*) FILTER (WHERE created_at >= $1 AND created_at < $2)::int AS new_users FROM users WHERE true${realOnly(r, "id")}`, [r.from, r.to]);
+  const tests = await one(db, "SELECT count(*)::int AS n FROM users WHERE is_test", []);
+  const chars = await one(db, `SELECT count(*)::int AS n FROM characters WHERE true${realOnly(r, "user_id")}`, []);
+  const sessions = await one(db, `SELECT count(*)::int AS logins FROM analytics_events WHERE name IN ('session.login', 'session.register') AND created_at >= $1 AND created_at < $2${realOnly(r, "user_id")}`, [r.from, r.to]);
+  const conns = await one(db, `SELECT count(*)::int AS n FROM analytics_events WHERE name = 'ws.connect' AND created_at >= $1 AND created_at < $2${realOnly(r, "user_id")}`, [r.from, r.to]);
   const to = r.to;
   const day = 86_400_000;
   const [dau, wau, mau, active] = await Promise.all([
-    distinctActive(db, new Date(to.getTime() - day), to),
-    distinctActive(db, new Date(to.getTime() - 7 * day), to),
-    distinctActive(db, new Date(to.getTime() - 30 * day), to),
-    distinctActive(db, r.from, r.to),
+    distinctActive(db, new Date(to.getTime() - day), to, r),
+    distinctActive(db, new Date(to.getTime() - 7 * day), to, r),
+    distinctActive(db, new Date(to.getTime() - 30 * day), to, r),
+    distinctActive(db, r.from, r.to, r),
   ]);
   // Day-7 retention for accounts created in the range that are at least 7 days old: share active again on
   // or after their 7th day. Only reported with a meaningful cohort.
@@ -177,13 +189,15 @@ export async function overview(db: Queryable, r: Range, online: number) {
               SELECT 1 FROM ledger l WHERE l.user_id = u.id AND l.created_at >= u.created_at + interval '7 days'
               UNION ALL SELECT 1 FROM analytics_events e WHERE e.user_id = u.id AND e.created_at >= u.created_at + interval '7 days'
             ))::int AS retained
-       FROM users u WHERE u.created_at >= $1 AND u.created_at < $2 AND u.created_at < now() - interval '7 days'`,
+       FROM users u WHERE u.created_at >= $1 AND u.created_at < $2 AND u.created_at < now() - interval '7 days'${realOnly(r, "u.id")}`,
     [r.from, r.to],
   );
   const cohort = n(ret.cohort);
   const meta = await one(db, "SELECT value FROM analytics_meta WHERE key = 'tracking_started_at'", []);
   return {
     trackingStartedAt: meta.value ? new Date(String(meta.value)).toISOString() : null,
+    /** Accounts tagged as test accounts, and whether these figures include them. */
+    testAccounts: { tagged: n(tests.n), included: !!r.includeTest },
     users: n(totals.users),
     characters: n(chars.n),
     newUsers: n(totals.new_users),
@@ -207,34 +221,34 @@ export async function features(db: Queryable, r: Range) {
     return { feature: label, kind, uses: n(row.uses), users: n(row.users) };
   };
   const ev = (name: string, kind: "server event" | "client event", extra = "") =>
-    `SELECT count(*)::int AS uses, count(DISTINCT user_id)::int AS users FROM analytics_events WHERE name = '${name}' ${extra} AND created_at >= $1 AND created_at < $2`;
+    `SELECT count(*)::int AS uses, count(DISTINCT user_id)::int AS users FROM analytics_events WHERE name = '${name}' ${extra} AND created_at >= $1 AND created_at < $2${realOnly(r, "user_id")}`;
   const list = await Promise.all([
     q("Phone opened", "client event", ev("phone.open", "client event")),
     q("Map opened", "client event", ev("map.open", "client event")),
     q("Map searches", "client event", ev("map.search", "client event")),
     q("Map destinations chosen", "client event", ev("map.select", "client event")),
-    q("Cityboy runs", "authoritative", "SELECT count(*)::int AS uses, count(DISTINCT user_id)::int AS users FROM cityboy_runs WHERE started_at >= $1 AND started_at < $2"),
-    q("Location shares", "authoritative", "SELECT count(*)::int AS uses, count(DISTINCT user_id)::int AS users FROM location_shares WHERE created_at >= $1 AND created_at < $2"),
+    q("Cityboy runs", "authoritative", `SELECT count(*)::int AS uses, count(DISTINCT user_id)::int AS users FROM cityboy_runs WHERE started_at >= $1 AND started_at < $2${realOnly(r, "user_id")}`),
+    q("Location shares", "authoritative", `SELECT count(*)::int AS uses, count(DISTINCT user_id)::int AS users FROM location_shares WHERE created_at >= $1 AND created_at < $2${realOnly(r, "user_id")}`),
     q("Venue entries", "server event", ev("venue.enter", "server event")),
-    q("Homes bought or rented", "authoritative", "SELECT count(*)::int AS uses, count(DISTINCT user_id)::int AS users FROM property_holdings WHERE created_at >= $1 AND created_at < $2"),
-    q("Furniture placed", "authoritative", "SELECT count(*)::int AS uses, count(DISTINCT user_id)::int AS users FROM furniture WHERE created_at >= $1 AND created_at < $2"),
-    q("Rides", "authoritative", "SELECT count(*)::int AS uses, count(DISTINCT user_id)::int AS users FROM rides WHERE started_at >= $1 AND started_at < $2"),
-    q("Flights booked", "authoritative", "SELECT count(*)::int AS uses, count(DISTINCT user_id)::int AS users FROM flight_bookings WHERE created_at >= $1 AND created_at < $2"),
-    q("Companies created", "authoritative", "SELECT count(*)::int AS uses, count(DISTINCT owner_id)::int AS users FROM companies WHERE created_at >= $1 AND created_at < $2"),
-    q("Jobs posted", "authoritative", "SELECT count(*)::int AS uses, count(DISTINCT c.owner_id)::int AS users FROM vacancies v JOIN companies c ON c.id = v.company_id WHERE v.created_at >= $1 AND v.created_at < $2"),
-    q("Job applications", "authoritative", "SELECT count(*)::int AS uses, count(DISTINCT applicant_id)::int AS users FROM applications WHERE created_at >= $1 AND created_at < $2"),
-    q("CVs saved", "authoritative", "SELECT count(*)::int AS uses, count(DISTINCT user_id)::int AS users FROM cvs WHERE updated_at >= $1 AND updated_at < $2"),
-    q("Missions completed", "authoritative", "SELECT count(*)::int AS uses, count(DISTINCT user_id)::int AS users FROM mission_claims WHERE claimed_at >= $1 AND claimed_at < $2"),
+    q("Homes bought or rented", "authoritative", `SELECT count(*)::int AS uses, count(DISTINCT user_id)::int AS users FROM property_holdings WHERE created_at >= $1 AND created_at < $2${realOnly(r, "user_id")}`),
+    q("Furniture placed", "authoritative", `SELECT count(*)::int AS uses, count(DISTINCT user_id)::int AS users FROM furniture WHERE created_at >= $1 AND created_at < $2${realOnly(r, "user_id")}`),
+    q("Rides", "authoritative", `SELECT count(*)::int AS uses, count(DISTINCT user_id)::int AS users FROM rides WHERE started_at >= $1 AND started_at < $2${realOnly(r, "user_id")}`),
+    q("Flights booked", "authoritative", `SELECT count(*)::int AS uses, count(DISTINCT user_id)::int AS users FROM flight_bookings WHERE created_at >= $1 AND created_at < $2${realOnly(r, "user_id")}`),
+    q("Companies created", "authoritative", `SELECT count(*)::int AS uses, count(DISTINCT owner_id)::int AS users FROM companies WHERE created_at >= $1 AND created_at < $2${realOnly(r, "owner_id")}`),
+    q("Jobs posted", "authoritative", `SELECT count(*)::int AS uses, count(DISTINCT c.owner_id)::int AS users FROM vacancies v JOIN companies c ON c.id = v.company_id WHERE v.created_at >= $1 AND v.created_at < $2${realOnly(r, "c.owner_id")}`),
+    q("Job applications", "authoritative", `SELECT count(*)::int AS uses, count(DISTINCT applicant_id)::int AS users FROM applications WHERE created_at >= $1 AND created_at < $2${realOnly(r, "applicant_id")}`),
+    q("CVs saved", "authoritative", `SELECT count(*)::int AS uses, count(DISTINCT user_id)::int AS users FROM cvs WHERE updated_at >= $1 AND updated_at < $2${realOnly(r, "user_id")}`),
+    q("Missions completed", "authoritative", `SELECT count(*)::int AS uses, count(DISTINCT user_id)::int AS users FROM mission_claims WHERE claimed_at >= $1 AND claimed_at < $2${realOnly(r, "user_id")}`),
     q("Chat messages", "server event", ev("chat.sent", "server event")),
     q("Nightlife (club and lounge activities)", "server event", ev("activity.done", "server event", "AND props->>'venue' IN ('club', 'blackbox', 'arena')")),
-    q("Bank transfers", "authoritative", "SELECT count(*)::int AS uses, count(DISTINCT from_user)::int AS users FROM transfers WHERE created_at >= $1 AND created_at < $2"),
+    q("Bank transfers", "authoritative", `SELECT count(*)::int AS uses, count(DISTINCT from_user)::int AS users FROM transfers WHERE created_at >= $1 AND created_at < $2${realOnly(r, "from_user")}`),
   ]);
   const apps = await db.query<{ app: string; uses: number; users: number }>(
-    "SELECT props->>'app' AS app, count(*)::int AS uses, count(DISTINCT user_id)::int AS users FROM analytics_events WHERE name = 'app.launch' AND created_at >= $1 AND created_at < $2 GROUP BY 1 ORDER BY 2 DESC LIMIT 40",
+    `SELECT props->>'app' AS app, count(*)::int AS uses, count(DISTINCT user_id)::int AS users FROM analytics_events WHERE name = 'app.launch' AND created_at >= $1 AND created_at < $2${realOnly(r, "user_id")} GROUP BY 1 ORDER BY 2 DESC LIMIT 40`,
     p,
   );
   const trend = await db.query<{ day: string; name: string; uses: number }>(
-    "SELECT to_char(date_trunc('day', created_at), 'YYYY-MM-DD') AS day, name, count(*)::int AS uses FROM analytics_events WHERE name IN ('phone.open', 'map.open', 'venue.enter', 'chat.sent') AND created_at >= $1 AND created_at < $2 GROUP BY 1, 2 ORDER BY 1",
+    `SELECT to_char(date_trunc('day', created_at), 'YYYY-MM-DD') AS day, name, count(*)::int AS uses FROM analytics_events WHERE name IN ('phone.open', 'map.open', 'venue.enter', 'chat.sent') AND created_at >= $1 AND created_at < $2${realOnly(r, "user_id")} GROUP BY 1, 2 ORDER BY 1`,
     p,
   );
   return {
@@ -247,19 +261,19 @@ export async function features(db: Queryable, r: Range) {
 /** Game economy, from the ledger only (game naira). */
 export async function economy(db: Queryable, r: Range) {
   const p = [r.from, r.to];
-  const held = await one(db, "SELECT coalesce(sum(cash), 0)::bigint AS held, count(*)::int AS characters FROM characters", []);
+  const held = await one(db, `SELECT coalesce(sum(cash), 0)::bigint AS held, count(*)::int AS characters FROM characters WHERE true${realOnly(r, "user_id")}`, []);
   const flows = await one(
     db,
-    "SELECT coalesce(sum(delta) FILTER (WHERE delta > 0), 0)::bigint AS credited, coalesce(-sum(delta) FILTER (WHERE delta < 0), 0)::bigint AS spent, count(*)::int AS entries FROM ledger WHERE created_at >= $1 AND created_at < $2",
+    `SELECT coalesce(sum(delta) FILTER (WHERE delta > 0), 0)::bigint AS credited, coalesce(-sum(delta) FILTER (WHERE delta < 0), 0)::bigint AS spent, count(*)::int AS entries FROM ledger WHERE created_at >= $1 AND created_at < $2${realOnly(r, "user_id")}`,
     p,
   );
   const byKind = await db.query<{ kind: string; credited: string; spent: string; entries: number }>(
-    "SELECT kind, coalesce(sum(delta) FILTER (WHERE delta > 0), 0)::bigint AS credited, coalesce(-sum(delta) FILTER (WHERE delta < 0), 0)::bigint AS spent, count(*)::int AS entries FROM ledger WHERE created_at >= $1 AND created_at < $2 GROUP BY kind ORDER BY count(*) DESC LIMIT 50",
+    `SELECT kind, coalesce(sum(delta) FILTER (WHERE delta > 0), 0)::bigint AS credited, coalesce(-sum(delta) FILTER (WHERE delta < 0), 0)::bigint AS spent, count(*)::int AS entries FROM ledger WHERE created_at >= $1 AND created_at < $2${realOnly(r, "user_id")} GROUP BY kind ORDER BY count(*) DESC LIMIT 50`,
     p,
   );
-  const xfer = await one(db, "SELECT count(*)::int AS count, coalesce(sum(amount), 0)::bigint AS volume, count(DISTINCT from_user)::int AS senders, count(DISTINCT to_user)::int AS recipients FROM transfers WHERE created_at >= $1 AND created_at < $2", p);
+  const xfer = await one(db, `SELECT count(*)::int AS count, coalesce(sum(amount), 0)::bigint AS volume, count(DISTINCT from_user)::int AS senders, count(DISTINCT to_user)::int AS recipients FROM transfers WHERE created_at >= $1 AND created_at < $2${realOnly(r, "from_user")}`, p);
   const rejected = await db.query<{ code: string; n: number }>(
-    "SELECT props->>'code' AS code, count(*)::int AS n FROM analytics_events WHERE name = 'bank.transfer_rejected' AND created_at >= $1 AND created_at < $2 GROUP BY 1 ORDER BY 2 DESC",
+    `SELECT props->>'code' AS code, count(*)::int AS n FROM analytics_events WHERE name = 'bank.transfer_rejected' AND created_at >= $1 AND created_at < $2${realOnly(r, "user_id")} GROUP BY 1 ORDER BY 2 DESC`,
     p,
   );
   // Reconciliation: each character's cash must equal the balance after its latest ledger entry.
@@ -273,7 +287,7 @@ export async function economy(db: Queryable, r: Range) {
     [],
   );
   const daily = await db.query<{ day: string; credited: string; spent: string }>(
-    "SELECT to_char(date_trunc('day', created_at), 'YYYY-MM-DD') AS day, coalesce(sum(delta) FILTER (WHERE delta > 0), 0)::bigint AS credited, coalesce(-sum(delta) FILTER (WHERE delta < 0), 0)::bigint AS spent FROM ledger WHERE created_at >= $1 AND created_at < $2 GROUP BY 1 ORDER BY 1",
+    `SELECT to_char(date_trunc('day', created_at), 'YYYY-MM-DD') AS day, coalesce(sum(delta) FILTER (WHERE delta > 0), 0)::bigint AS credited, coalesce(-sum(delta) FILTER (WHERE delta < 0), 0)::bigint AS spent FROM ledger WHERE created_at >= $1 AND created_at < $2${realOnly(r, "user_id")} GROUP BY 1 ORDER BY 1`,
     p,
   );
   return {
@@ -293,10 +307,10 @@ export async function economy(db: Queryable, r: Range) {
 /** Top-up orders, split by mode. NGN payment amounts are a separate measure from game-naira awards. */
 export async function billing(db: Queryable, r: Range, configuredMode: string, enabled: boolean) {
   const rows = await db.query<{ mode: string; status: string; orders: number; ngn: string; award: string }>(
-    "SELECT mode, status, count(*)::int AS orders, coalesce(sum(amount), 0)::bigint AS ngn, coalesce(sum(award), 0)::bigint AS award FROM payment_orders WHERE created_at >= $1 AND created_at < $2 GROUP BY 1, 2 ORDER BY 1, 2",
+    `SELECT mode, status, count(*)::int AS orders, coalesce(sum(amount), 0)::bigint AS ngn, coalesce(sum(award), 0)::bigint AS award FROM payment_orders WHERE created_at >= $1 AND created_at < $2${realOnly(r, "user_id")} GROUP BY 1, 2 ORDER BY 1, 2`,
     [r.from, r.to],
   );
-  const credited = await one(db, "SELECT coalesce(sum(delta), 0)::bigint AS award, count(*)::int AS n FROM ledger WHERE kind = 'topup.credit' AND created_at >= $1 AND created_at < $2", [r.from, r.to]);
+  const credited = await one(db, `SELECT coalesce(sum(delta), 0)::bigint AS award, count(*)::int AS n FROM ledger WHERE kind = 'topup.credit' AND created_at >= $1 AND created_at < $2${realOnly(r, "user_id")}`, [r.from, r.to]);
   const split = (mode: string) => rows.filter((x) => x.mode === mode).map((x) => ({ status: x.status, orders: n(x.orders), paymentAmountNgn: n(x.ngn), gameMoneyAward: n(x.award) }));
   return {
     configuredMode,
@@ -312,7 +326,7 @@ export async function billing(db: Queryable, r: Range, configuredMode: string, e
 export async function activity(db: Queryable, r: Range) {
   const p = [r.from, r.to];
   const venues = await db.query<{ venue: string; visits: number; users: number }>(
-    "SELECT props->>'venue' AS venue, count(*)::int AS visits, count(DISTINCT user_id)::int AS users FROM analytics_events WHERE name = 'venue.enter' AND created_at >= $1 AND created_at < $2 GROUP BY 1 ORDER BY 2 DESC LIMIT 30",
+    `SELECT props->>'venue' AS venue, count(*)::int AS visits, count(DISTINCT user_id)::int AS users FROM analytics_events WHERE name = 'venue.enter' AND created_at >= $1 AND created_at < $2${realOnly(r, "user_id")} GROUP BY 1 ORDER BY 2 DESC LIMIT 30`,
     p,
   );
   const districts = new Map<string, number>();
@@ -321,11 +335,11 @@ export async function activity(db: Queryable, r: Range) {
     districts.set(d, (districts.get(d) ?? 0) + n(v.visits));
   }
   const modes = await db.query<{ mode: string; rides: number; fare: string }>(
-    "SELECT mode, count(*)::int AS rides, coalesce(sum(fare), 0)::bigint AS fare FROM rides WHERE started_at >= $1 AND started_at < $2 GROUP BY 1 ORDER BY 2 DESC",
+    `SELECT mode, count(*)::int AS rides, coalesce(sum(fare), 0)::bigint AS fare FROM rides WHERE started_at >= $1 AND started_at < $2${realOnly(r, "user_id")} GROUP BY 1 ORDER BY 2 DESC`,
     p,
   );
-  const flights = await db.query<{ kind: string; status: string; n: number }>("SELECT kind, status, count(*)::int AS n FROM flight_bookings WHERE created_at >= $1 AND created_at < $2 GROUP BY 1, 2 ORDER BY 1, 2", p);
-  const paths = await db.query<{ path: string | null; n: number }>("SELECT life_path AS path, count(*)::int AS n FROM characters GROUP BY 1 ORDER BY 2 DESC", []);
+  const flights = await db.query<{ kind: string; status: string; n: number }>(`SELECT kind, status, count(*)::int AS n FROM flight_bookings WHERE created_at >= $1 AND created_at < $2${realOnly(r, "user_id")} GROUP BY 1, 2 ORDER BY 1, 2`, p);
+  const paths = await db.query<{ path: string | null; n: number }>(`SELECT life_path AS path, count(*)::int AS n FROM characters WHERE true${realOnly(r, "user_id")} GROUP BY 1 ORDER BY 2 DESC`, []);
   return {
     venues: venues.map((v) => ({ venue: v.venue, name: VENUES.find((x) => x.id === v.venue)?.short ?? v.venue, visits: n(v.visits), users: n(v.users) })),
     districts: [...districts].map(([district, visits]) => ({ district, visits })).sort((a, b) => b.visits - a.visits),
@@ -338,12 +352,12 @@ export async function activity(db: Queryable, r: Range) {
 /** Companies, vacancies and the hiring funnel. CV metadata only (counts), never contents. */
 export async function business(db: Queryable, r: Range) {
   const p = [r.from, r.to];
-  const companies = await one(db, "SELECT count(*)::int AS total, count(*) FILTER (WHERE created_at >= $1 AND created_at < $2)::int AS new FROM companies", p);
-  const vac = await one(db, "SELECT count(*)::int AS posted, count(*) FILTER (WHERE status = 'open' AND deadline > now())::int AS open FROM vacancies WHERE created_at >= $1 AND created_at < $2", p);
-  const funnel = await db.query<{ status: string; n: number }>("SELECT status, count(*)::int AS n FROM applications WHERE created_at >= $1 AND created_at < $2 GROUP BY 1", p);
-  const cvs = await one(db, "SELECT count(*)::int AS total, count(*) FILTER (WHERE updated_at >= $1 AND updated_at < $2)::int AS updated FROM cvs", p);
-  const hires = await one(db, "SELECT count(*)::int AS n FROM employments WHERE started_at >= $1 AND started_at < $2", p);
-  const byCategory = await db.query<{ category: string; n: number }>("SELECT category, count(*)::int AS n FROM companies GROUP BY 1 ORDER BY 2 DESC", []);
+  const companies = await one(db, `SELECT count(*)::int AS total, count(*) FILTER (WHERE created_at >= $1 AND created_at < $2)::int AS new FROM companies WHERE true${realOnly(r, "owner_id")}`, p);
+  const vac = await one(db, `SELECT count(*)::int AS posted, count(*) FILTER (WHERE v.status = 'open' AND v.deadline > now())::int AS open FROM vacancies v JOIN companies c ON c.id = v.company_id WHERE v.created_at >= $1 AND v.created_at < $2${realOnly(r, "c.owner_id")}`, p);
+  const funnel = await db.query<{ status: string; n: number }>(`SELECT status, count(*)::int AS n FROM applications WHERE created_at >= $1 AND created_at < $2${realOnly(r, "applicant_id")} GROUP BY 1`, p);
+  const cvs = await one(db, `SELECT count(*)::int AS total, count(*) FILTER (WHERE updated_at >= $1 AND updated_at < $2)::int AS updated FROM cvs WHERE true${realOnly(r, "user_id")}`, p);
+  const hires = await one(db, `SELECT count(*)::int AS n FROM employments WHERE started_at >= $1 AND started_at < $2${realOnly(r, "user_id")}`, p);
+  const byCategory = await db.query<{ category: string; n: number }>(`SELECT category, count(*)::int AS n FROM companies WHERE true${realOnly(r, "owner_id")} GROUP BY 1 ORDER BY 2 DESC`, []);
   const f = (s: string) => n(funnel.find((x) => x.status === s)?.n);
   const submitted = funnel.reduce((a, x) => a + n(x.n), 0);
   return {
