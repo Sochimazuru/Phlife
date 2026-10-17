@@ -49,6 +49,14 @@
       "sha256": "e67652d0932cee41683f74711c03d3e192a2af9979ef8e6b237711f5482d46b0",
       "license": "CC0-1.0"
     },
+    "universal-base-characters": {
+      "version": "standard",
+      "author": "Quaternius",
+      "page": "https://quaternius.itch.io/universal-base-characters",
+      "manual": "Free 'Standard' download from itch.io (name your own price); save as .asset-cache/ubc/ubc.zip. Not fetched by fetch.mjs (itch.io needs a browser session); checked by build-people.mjs.",
+      "sha256": "fdbf1804c90dfc1ea03e992bff7da2dfd1a79318e13270a660180f9308455f40",
+      "license": "CC0-1.0"
+    },
     "universal-animation-library": {
       "version": "standard",
       "author": "Quaternius",

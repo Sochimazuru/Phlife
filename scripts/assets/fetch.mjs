@@ -11,6 +11,10 @@ const cache = path.join(root, ".asset-cache");
 const { packs } = JSON.parse(fs.readFileSync(path.join(root, "scripts/assets/sources.json"), "utf8"));
 
 for (const [name, pack] of Object.entries(packs)) {
+  if (!pack.url) {
+    console.log(`[assets] ${name}: manual download (${pack.manual ?? "see sources.json"})`);
+    continue;
+  }
   const dir = path.join(cache, name);
   const zipPath = path.join(cache, `${name}.zip`);
   if (fs.existsSync(path.join(dir, ".ok"))) {

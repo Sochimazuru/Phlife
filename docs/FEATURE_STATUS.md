@@ -6,6 +6,14 @@
 >
 > | Feature | State | Evidence |
 > |---|---|---|
+> | Human characters: male and female bodies (Quaternius CC0 base characters) on the shared 65-bone rig, all 11 game clips | ✅ | Renders at close range and street distance; E2E (both players see each other); `debugPeople()` two-player check on staging |
+> | Body builds Slim / Regular / Broad (bone proportions), skin tones as a multiply of the painted skin | ✅ | Renders of all builds × both bodies; creator E2E picks Broad |
+> | Clothing: 5 tops, 2 shorts, 3 trousers/jeans/joggers, colours, shop outfits over created clothes; one mesh per outfit | ✅ | Renders of every garment; U (wardrobe rules); A (validation, persistence, restyle) |
+> | Hair: 10 styles fitted to either head, brows ×3, beard | ✅ | Thumbnails rendered from the real heads; close-up renders |
+> | Accessories one per slot (glasses, sunglasses, cap, studs, hoops, chain, watch); no cap over full hair | ✅ | Renders; U + A |
+> | Appearance persists (refresh, sign-in, reconnect) and other players see it | ✅ | A; staging two-player check before/after reconnect |
+> | Creator: body → hair → clothes → extras with real-render thumbnails, framed stage, draft survives refresh, questions resumable, back to the look | ✅ | E2E at 1440 / 768 / 390 on staging |
+> | Welcome page redesign (Taste Skill v2) | ✅ | Inspector 0 FAIL 0 WARN at 1440 / 768 / 390, three critique rounds |
 > | Settings app: Display (night mode Auto/On/Off, wallpaper, fullscreen), Gameplay (Low/Medium/High live, camera Follow/Stay put, life path), Sound (music, effects, ambience, volumes), Privacy & notifications, Security, Help, Support, Legal | ✅ | E2E 1440×900; persistence across reload (local + account); A (settings API) |
 > | Night mode across HUD, phone, every phone app, map UI; map view turns night/day with the theme; world lighting unchanged | ✅ | E2E: theme attribute, 23 apps × light/dark × 5 sizes, map screenshots |
 > | Graphics tiers applied live, never lowered silently (a one-time suggestion instead) | ✅ | E2E (debug overlay shows tier change) |

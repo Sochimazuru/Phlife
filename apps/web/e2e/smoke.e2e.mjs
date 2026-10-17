@@ -58,15 +58,15 @@ async function newPlayer(browser, viewport, label, { answerLifePath = false } = 
   // The character: body, hair, clothes, extras (each step a real choice the 3D character wears).
   await page.getByText("Who's moving to PH?").waitFor({ timeout: 60_000 });
   await page.waitForLoadState("networkidle");
-  await page.getByRole("radio", { name: label === "Phone" ? "Female" : "Male" }).click();
-  await page.getByRole("radio", { name: "Broad" }).click();
+  await page.getByRole("radio", { name: label === "Phone" ? "Female" : "Male", exact: true }).click();
+  await page.getByRole("radio", { name: "Broad", exact: true }).click();
   await page.getByRole("button", { name: "Next: Hair" }).click();
-  await page.getByRole("radio", { name: "Cornrows" }).click();
+  await page.getByRole("radio", { name: "Cornrows", exact: true }).click();
   await page.getByRole("button", { name: "Next: Clothes" }).click();
-  await page.getByRole("radio", { name: "Polo shirt" }).click();
-  await page.getByRole("radio", { name: "Jeans" }).click();
+  await page.getByRole("radio", { name: "Polo shirt", exact: true }).click();
+  await page.getByRole("radio", { name: "Jeans", exact: true }).click();
   await page.getByRole("button", { name: "Next: Extras" }).click();
-  await page.getByRole("radio", { name: "Watch" }).click();
+  await page.getByRole("radio", { name: "Watch", exact: true }).click();
   await page.getByRole("button", { name: "Save my look" }).click();
   // Then the life path, one question at a time. The suggestion comes only from the answers.
   await page.getByText("What will you build in PH?").waitFor({ timeout: 120_000 });
@@ -149,9 +149,9 @@ test("PHLife end-to-end", { timeout: 7_200_000 }, async (t) => {
       const p = desk.page;
       await p.getByTestId("phone-btn").click();
       await p.getByRole("button", { name: "Mirror", exact: true }).click();
-      await p.getByRole("radio", { name: "Full" }).click(); // brows (the Mirror opens on Hair)
+      await p.getByRole("radio", { name: "Full", exact: true }).click(); // brows (the Mirror opens on Hair)
       await p.locator(".cr-tabs").getByRole("button", { name: "Extras" }).click();
-      await p.getByRole("radio", { name: "Glasses" }).click();
+      await p.getByRole("radio", { name: "Glasses", exact: true }).click();
       await p.getByRole("button", { name: "Save look" }).click();
       await p.locator(".toast.success", { hasText: "New look saved" }).first().waitFor();
       await closePhone(p);
