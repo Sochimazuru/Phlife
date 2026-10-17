@@ -873,6 +873,13 @@ export class WorldView {
   }
 
   /** Diagnostics: camera position and look-at target (metres). */
+  /** Diagnostics (?debug=1): how each player's avatar is dressed, as this client renders it. */
+  debugPeople() {
+    const out: Record<string, unknown> = {};
+    for (const a of [...this.others.values(), ...(this.me ? [this.me] : [])]) out[a.id] = { name: a.name, model: a.avatar.modelId, look: a.avatar.look };
+    return out;
+  }
+
   debugCamera() {
     const c = this.rig.camera.position;
     const t = this.rig.target;

@@ -120,6 +120,19 @@ describe("a game server that is waking up", () => {
     expect(err.message).toMatch(/unavailable/);
   });
 
+  it("pings the game service directly while it wakes (proxied requests don't wake it)", async () => {
+    vi.useFakeTimers();
+    vi.stubEnv("NEXT_PUBLIC_WS_URL", "wss://game.example.test/ws");
+    const fetch = vi.fn(async (url: string) => (url.startsWith("https://game.example.test") ? new Response(null, { status: 200 }) : fetch.mock.calls.filter(([u]) => !String(u).startsWith("https://game")).length < 3 ? proxy(502) : json(200, { user: null, hasCharacter: false })));
+    vi.stubGlobal("fetch", fetch);
+    const p = api.me();
+    await vi.runAllTimersAsync();
+    await p;
+    const pings = fetch.mock.calls.filter(([u]) => String(u) === "https://game.example.test/api/health");
+    expect(pings.length).toBe(1); // once per 20 s, not on every retry
+    vi.unstubAllEnvs();
+  });
+
   it("retries a POST only when the request can't have reached the server", () => {
     expect(retryableStatus("POST", 502)).toBe(true);
     expect(retryableStatus("POST", 503)).toBe(true);

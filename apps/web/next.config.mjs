@@ -86,6 +86,9 @@ const nextConfig = {
       // Models are requested as ?v=<content hash> (see assetVersion), so a cached copy is never stale.
       { source: "/assets/models/:file*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
       // Music and sound effects change rarely: reuse for a day, refresh in the background after that.
+      // Creator thumbnails and welcome-page renders: reuse for a day, refresh in the background after that.
+      { source: "/assets/wardrobe/:file*", headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }] },
+      { source: "/assets/welcome/:file*", headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }] },
       { source: "/audio/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }] },
     ];
   },

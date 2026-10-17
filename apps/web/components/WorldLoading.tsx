@@ -1,9 +1,21 @@
 "use client";
 
-import { Check, LoaderCircle, TreePalm, TriangleAlert } from "lucide-react";
+import { Check, LoaderCircle, TriangleAlert } from "lucide-react";
 import type { NetStatus } from "@/game/net";
-import { CityBackdrop } from "./CityBackdrop";
+import { dayPhase, useNow } from "@/lib/cityClock";
 import type { WorldStage } from "@/game/three/WorldView";
+
+/** The city's roofline (the welcome page's gable) holding a real render of the street at this hour. */
+function CityPicture() {
+  const now = useNow();
+  const phase = now === null ? "dusk" : dayPhase(now);
+  const src = phase === "night" ? "street-night" : phase === "dusk" ? "street-dusk" : "street-day";
+  return (
+    <div className="wl-gable" aria-hidden="true">
+      <img src={`/assets/welcome/${src}-1600.webp`} srcSet={`/assets/welcome/${src}-800.webp 800w, /assets/welcome/${src}-1600.webp 1600w`} sizes="70vw" alt="" />
+    </div>
+  );
+}
 
 export type LoadStep = "character" | "server" | "models" | "building" | "graphics";
 const STEPS: { id: LoadStep; label: string }[] = [
@@ -79,13 +91,10 @@ export function WorldLoading({
 
   return (
     <div className="loading-screen world-loading" role={failed ? "alert" : "status"} aria-live="polite" data-stage={stage ?? "starting"}>
-      <CityBackdrop />
+      <CityPicture />
       <div className="wl-inner">
         <div className="wl-card">
           <div className="wl-brand" aria-hidden="true">
-            <span className="brand-mark">
-              <TreePalm size={20} />
-            </span>
             <span className="brand-name">
               PH<span>Life</span>
             </span>

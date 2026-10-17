@@ -5,8 +5,11 @@
 :root {
   /* PHLife city identity: colours taken from the game's own streets (palette.ts WALLS/TRIMS/ROOFS and the
      creek water), used as whole fields, plus one display face for headings (shop-sign lettering). */
-  --city-rust: #bf5a3a;
-  --city-rust-deep: #9c4227;
+  --city-rust: #9a3f2f; /* roofing sheet (palette.ts ROOFS) */
+  --city-rust-deep: #7c3226;
+  --city-roof-blue: #3d628f;
+  --city-roof-green: #2f6b50;
+  --city-plaster: #f1f0ec; /* the off-white wall paint (palette.ts WALLS), a touch cooler */
   --city-butter: #f3dc96;
   --city-mint: #cde6d3;
   --city-peach: #f4cfa9;
@@ -170,7 +173,6 @@ kbd { font: 700 11px/1 var(--font); background: rgba(255,255,255,0.16); border-r
   min-height: 100dvh; display: grid; place-items: center; padding: max(24px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
   background: #0b1626;
 }
-.entry > .wl-sky { position: fixed; z-index: -1; }
 .entry-card { width: 100%; max-width: 440px; background: var(--paper); border-radius: 22px; box-shadow: var(--shadow-3); padding: 26px 22px; }
 
 /* Public landing: a short, factual pitch beside the account card; stacked on phones. */
@@ -181,11 +183,6 @@ kbd { font: 700 11px/1 var(--font); background: rgba(255,255,255,0.16); border-r
   background: #0b1626;
   color: #e8edf3;
 }
-.landing > .wl-sky { position: fixed; z-index: -1; }
-/* On the landing page the city sits low, under the content rather than behind the copy. */
-.landing > .wl-sky .wl-skyline, .landing > .wl-sky .wl-lights { bottom: 8%; height: clamp(64px, 11vh, 120px); }
-.landing > .wl-sky .wl-creek { height: 9%; }
-.landing > .wl-sky .wl-sun { top: 86%; }
 /* A soft scrim on the text side keeps the copy readable over any time of day. */
 .landing::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(1100px 760px at 22% 38%, rgba(6, 14, 26, 0.72), transparent 70%), linear-gradient(180deg, rgba(6, 14, 26, 0.35), transparent 40%); }
 .landing-hero { max-width: 560px; justify-self: end; }
@@ -1396,82 +1393,48 @@ textarea.input { font: inherit; padding: 10px 12px; border-radius: 12px; border:
 /* ---------- World loading: the way into the city ---------- */
 /* A CSS-only dusk scene (no canvas, no WebGL) so it costs almost nothing while the real city loads behind it.
    Motion is slow transforms and opacity only, and switched off for reduced motion. */
-.world-loading {
-  overflow: hidden; color: #e8edf3; padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
-  background: linear-gradient(180deg, #0b1626 0%, #123049 46%, #1c5a63 72%, #0e3b3d 100%);
-}
-.wl-sky { position: absolute; inset: 0; pointer-events: none; overflow: hidden; background: var(--sky); transition: background 1.2s ease;
-  --skyline: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 600 120' preserveAspectRatio='none'%3E%3Cpath fill='%23081320' d='M0 120V86h18V70h14v16h10V58h22v28h8V76h16V48h6v-8h8v8h6v38h12V66h20v20h10V30h4v-6h10v6h4v56h14V72h18v14h6V62h12V44h16v18h10v24h12V54h24v32h8V78h12v-8h8v16h16V40h6V28h4v12h6v46h12V64h22v22h10V50h18v36h8V70h14v16h12V36h20v50h10V60h16v26h14V74h12V58h18v28h10V46h14v40h12V68h20v18h14V80h18V60h12v26h18V72h12v48z'/%3E%3Cpath fill='%23081320' d='M96 86c1-14 2-24 1-30m0 0c-6-1-12 2-15 6 5-3 10-4 15-3-5 0-11 3-13 8 5-5 9-6 13-5m0-6c5-3 11-3 15 1-5-1-10 0-15 2 4 0 9 2 11 6-4-3-8-4-11-3M458 86c1-12 1-20 0-26m0 0c-5-1-10 2-13 5 4-2 9-3 13-2-4 0-9 3-11 7 4-4 8-5 11-4m0-6c4-2 9-2 13 1-4-1-9 0-13 2 4 0 8 2 10 5-4-3-7-3-10-3'/%3E%3C/svg%3E"); }
-/* Sky by the city's time of day (same WAT clock the 3D world uses for its lighting). */
-.wl-sky, .wl-sky[data-phase="dusk"] { --sky: linear-gradient(180deg, #0b1626 0%, #173452 38%, #6b4a5e 64%, #c9744a 80%, #0e3b3d 100%); --sun: rgba(253, 164, 92, 0.62); --lit: 0.55; }
-.wl-sky[data-phase="dawn"] { --sky: linear-gradient(180deg, #13284a 0%, #3f5f8a 40%, #c98e7a 68%, #f0b27a 80%, #12403f 100%); --sun: rgba(255, 196, 140, 0.6); --lit: 0.25; }
-.wl-sky[data-phase="day"] { --sky: linear-gradient(180deg, #0f3a5c 0%, #2f7aa6 42%, #7fbfd0 70%, #bfe0de 80%, #11504c 100%); --sun: rgba(255, 244, 214, 0.5); --lit: 0; }
-.wl-sky[data-phase="night"] { --sky: linear-gradient(180deg, #050b16 0%, #0b1a2e 46%, #12304a 72%, #173e4a 80%, #071f21 100%); --sun: rgba(148, 197, 255, 0.18); --lit: 1; }
-.wl-sun {
-  position: absolute; left: 50%; top: 58%; width: min(70vw, 560px); aspect-ratio: 1; border-radius: 50%; transform: translate(-50%, -50%);
-  background: radial-gradient(circle, var(--sun) 0%, transparent 62%);
-  animation: wl-glow 7s ease-in-out infinite alternate;
-}
-.wl-skyline {
-  position: absolute; left: -2%; right: -2%; bottom: 21%; height: clamp(90px, 18vh, 170px); opacity: 0.92;
-  background: var(--skyline) bottom / 100% 100% no-repeat;
-}
-/* Lit windows on the skyline after dark (opacity follows --lit). */
-.wl-lights {
-  position: absolute; left: -2%; right: -2%; bottom: 21%; height: clamp(90px, 18vh, 170px); opacity: var(--lit); transition: opacity 1.2s ease;
-  background: radial-gradient(circle, rgba(253, 224, 71, 0.9) 0 1.3px, transparent 1.8px) 0 0 / 19px 13px, radial-gradient(circle, rgba(254, 215, 170, 0.75) 0 1.1px, transparent 1.6px) 9px 7px / 27px 17px;
-  /* Only inside the buildings: masked by the same silhouette, minus the top and bottom rows. */
-  -webkit-mask: var(--skyline) bottom / 100% 100% no-repeat; mask: var(--skyline) bottom / 100% 100% no-repeat;
-}
-.wl-creek {
-  position: absolute; left: 0; right: 0; bottom: 0; height: 22%; overflow: hidden;
-  background: linear-gradient(180deg, #0d3a3e 0%, #082426 100%);
-}
-/* Light on the water: stripes drift by transform only (composited, no repaint per frame). */
-.wl-creek::before {
-  content: ""; position: absolute; left: 0; right: 0; top: -44px; bottom: 0;
-  background: repeating-linear-gradient(180deg, transparent 0 9px, var(--sun) 9px 11px);
-  opacity: 0.35; -webkit-mask-image: linear-gradient(180deg, #000, transparent 85%); mask-image: linear-gradient(180deg, #000, transparent 85%);
-  animation: wl-shimmer 9s linear infinite;
-}
-.wl-inner { position: relative; width: 100%; display: grid; place-items: center; }
-.wl-card {
-  width: min(380px, 100%); display: grid; gap: 14px; justify-items: stretch; text-align: left; padding: 22px 22px 20px; border-radius: 22px;
-  background: rgba(10, 22, 36, 0.78); box-shadow: 0 24px 60px -24px rgba(0, 0, 0, 0.7), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
-  animation: wl-rise 420ms var(--ease-out) both;
-}
+.world-loading { overflow: hidden; color: var(--city-ink); padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); background: var(--city-creek-deep); }
+/* The welcome page's gable, holding the street at this hour; the city "opens" behind the checklist. */
+.world-loading .wl-gable { position: absolute; top: 50%; left: 50%; width: max(110vh, 720px); height: max(110vh, 720px); transform: translate(-28%, -46%); background: var(--city-rust); clip-path: polygon(50% 0%, 100% 34%, 100% 100%, 0% 100%, 0% 34%); overflow: hidden; animation: w-shutter 1100ms var(--ease-out) both; }
+.world-loading .wl-gable img { position: absolute; inset: 8% 0 0 0; width: 100%; height: 92%; object-fit: cover; clip-path: polygon(50% 0%, 100% 28%, 100% 100%, 0% 100%, 0% 28%); animation: w-settle 1600ms var(--ease-out) both; }
+.wl-inner { position: relative; width: 100%; height: 100%; display: grid; place-items: center start; padding-left: clamp(0px, 6vw, 96px); }
+.wl-card { width: min(380px, 100%); display: grid; gap: 14px; justify-items: stretch; text-align: left; padding: 22px 22px 20px; border-radius: 20px; background: var(--city-plaster); animation: wl-rise 420ms var(--ease-out) both; }
 .wl-brand { display: flex; align-items: center; gap: 10px; }
-.wl-brand .brand-mark { width: 36px; height: 36px; border-radius: 11px; animation: breathe 2.6s ease-in-out infinite; }
-.wl-brand .brand-name { font-size: 19px; }
-.wl-card h2 { margin: 0; font-size: 22px; line-height: 1.2; letter-spacing: -0.02em; font-weight: 800; color: #fff; }
-.wl-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 9px; }
-.wl-step { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 14px; color: #8fa0b2; transition: color 240ms ease; }
-.wl-step.done { color: #cfe9de; }
-.wl-step.now { color: #fff; font-weight: 700; }
-.wl-step.bad { color: #fca5a5; font-weight: 700; }
-.wl-ic { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, 0.06); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); transition: background 240ms ease, box-shadow 240ms ease; }
-.wl-step.done .wl-ic { background: #10b981; color: #fff; box-shadow: none; animation: wl-pop 260ms var(--ease-out); }
-.wl-step.now .wl-ic { color: #6ee7b7; box-shadow: inset 0 0 0 1.5px rgba(110, 231, 183, 0.6); }
-.wl-step.bad .wl-ic { background: rgba(239, 68, 68, 0.2); color: #fca5a5; box-shadow: none; }
-.wl-dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: 0.6; }
+.wl-brand .brand-name { font: 800 22px/1 var(--font-display); letter-spacing: -0.04em; color: var(--city-ink); }
+.wl-brand .brand-name span { color: var(--city-creek); }
+.wl-card h2 { margin: 0; font: 800 28px/1.05 var(--font-display); letter-spacing: -0.03em; color: var(--city-ink); text-wrap: balance; }
+.wl-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.wl-step { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 15px; color: var(--city-ink-2); transition: color 240ms ease; }
+.wl-step.done { color: var(--city-ink); }
+.wl-step.now { color: var(--city-ink); font-weight: 800; }
+.wl-step.bad { color: #9b1c1c; font-weight: 800; }
+.wl-ic { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: #e2ddd2; transition: background-color 240ms ease, color 240ms ease; }
+.wl-step.done .wl-ic { background: var(--city-creek); color: #fff; animation: wl-pop 260ms var(--ease-out); }
+.wl-step.now .wl-ic { background: var(--city-butter); color: var(--city-ink); }
+.wl-step.bad .wl-ic { background: #fde2e2; color: #9b1c1c; }
+.wl-dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: 0.5; }
 .wl-label { min-width: 0; flex: 1; }
-.wl-detail { flex: none; font-size: 12.5px; font-weight: 600; color: #9fdcc4; }
+.wl-detail { flex: none; font-size: 14px; font-weight: 700; color: var(--city-creek); }
 .wl-spin { animation: spin 1s linear infinite; }
-.wl-card .loadbar { max-width: none; height: 4px; margin-top: 2px; }
-.wl-note { margin: 0; font-size: 13.5px; line-height: 1.5; color: #b9c4d0; }
-.wl-card .loading-error { margin: 0 !important; text-align: left; color: #fecaca; }
+.wl-card .loadbar { max-width: none; height: 6px; margin-top: 2px; background: #e2ddd2; }
+.wl-card .loadbar > div { background: var(--city-creek); }
+.wl-note { margin: 0; font-size: 14px; line-height: 1.5; color: var(--city-ink-2); }
+.wl-card .loading-error { margin: 0 !important; text-align: left; color: #9b1c1c; font-size: 15px; }
 .wl-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.wl-actions .btn.ghost { color: #cbd5e1; }
-@keyframes wl-glow { from { opacity: 0.75; transform: translate(-50%, -50%) scale(0.96); } to { opacity: 1; transform: translate(-50%, -50%) scale(1.04); } }
-@keyframes wl-shimmer { to { transform: translateY(44px); } }
+.wl-actions .btn { box-shadow: none; }
+.wl-actions .btn:not(.secondary):not(.ghost) { background: var(--city-creek); }
+.wl-actions .btn.ghost { color: var(--city-ink); }
 @keyframes wl-rise { from { opacity: 0; transform: translateY(10px); } }
 @keyframes wl-pop { from { transform: scale(0.6); } }
-@media (max-height: 560px) { .wl-card { gap: 10px; padding: 16px; } .wl-steps { gap: 6px; } .wl-skyline { bottom: 16%; } }
+@media (max-width: 699px) {
+  .world-loading .wl-gable { top: auto; bottom: -8vw; left: 50%; width: 130vw; height: 92vw; transform: translateX(-50%); }
+  .wl-inner { place-items: start center; padding: 6svh 0 0; }
+}
+@media (max-height: 560px) { .wl-card { gap: 10px; padding: 16px; } .wl-steps { gap: 6px; } }
 @media (prefers-reduced-motion: reduce) {
-  .wl-sun, .wl-creek::before, .wl-brand .brand-mark, .wl-spin, .wl-step.done .wl-ic { animation: none; }
+  .world-loading .wl-gable, .world-loading .wl-gable img, .wl-spin, .wl-step.done .wl-ic { animation: none; }
   .wl-card { animation: auth-fade 160ms ease both; }
 }
-@media (max-width: 900px) { .landing > .wl-sky .wl-skyline, .landing > .wl-sky .wl-lights { opacity: 0.45; } }
 /* Result screen: the start button stays in reach under the long list of paths and ambitions. */
 .journey .lp-result > .lp-nav { position: sticky; bottom: 0; z-index: 2; margin: 0 -22px -26px; padding: 12px 22px max(16px, env(safe-area-inset-bottom)); border-radius: 0 0 22px 22px;
   background: var(--paper); box-shadow: 0 -10px 18px -6px color-mix(in srgb, var(--paper) 92%, transparent), 0 -1px 0 var(--line); }
@@ -1597,3 +1560,188 @@ textarea.input { font: inherit; padding: 10px 12px; border-radius: 12px; border:
   .avatar-loading span { animation: none; }
 }
 .creator-page .lp-progress { display: none; }
+
+/* ---------- Welcome (public page): colour chapters in the city's own paint ---------- */
+.welcome {
+  --w-ground: var(--city-plaster); --w-ink: var(--city-ink);
+  --w-margin: clamp(16px, 4vw, 56px);
+  /* Five sizes: small, body, lead, head, display. */
+  --w-small: 14px; --w-body: 18px; --w-lead: 24px;
+  --w-head: clamp(36px, 1.4rem + 3vw, 60px); --w-display: clamp(42px, 1.5rem + 4.4vw, 84px);
+  background: var(--w-ground); color: var(--w-ink); font-size: var(--w-body); line-height: 1.55; overflow-x: clip;
+}
+.welcome h1, .welcome h2, .welcome h3 { font-family: var(--font-display); font-weight: 800; letter-spacing: -0.035em; text-wrap: balance; margin: 0; }
+.skip-link { position: absolute; left: 12px; top: -60px; z-index: 30; padding: 10px 14px; border-radius: 999px; background: var(--city-ink); color: var(--city-cream); font-weight: 700; }
+.skip-link:focus { top: 12px; }
+.w-nav { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px var(--w-margin); }
+.w-mark { font: 800 30px/1 var(--font-display); letter-spacing: -0.04em; color: var(--city-ink); text-decoration: none; }
+.w-mark span { color: var(--city-creek); }
+.w-nav nav { display: flex; align-items: center; gap: clamp(12px, 2vw, 28px); font-size: var(--w-small); font-weight: 700; }
+.w-nav nav a, .w-nav nav button { color: var(--city-ink); text-decoration: none; border: 0; background: none; font: inherit; cursor: pointer; padding: 10px 0; min-height: 44px; }
+.w-nav nav button { padding: 0 18px; border-radius: 999px; background: var(--city-ink); color: var(--city-cream); }
+@media (hover: hover) and (pointer: fine) { .w-nav nav a:hover { text-decoration: underline; text-underline-offset: 4px; } }
+.welcome a:focus-visible, .welcome button:focus-visible, .welcome input:focus-visible { outline: 3px solid var(--city-creek); outline-offset: 2px; }
+
+/* Hero: the copy and the account on the bare ground; a giant gable (the city's roofline) holds the street. */
+.w-hero { position: relative; min-height: calc(100svh - 80px); display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 6fr); align-items: center; padding: 0 0 48px var(--w-margin); overflow: hidden; }
+.w-hero-copy { position: relative; z-index: 2; max-width: 600px; padding: 24px 0; }
+.w-hero h1 { font-size: var(--w-display); line-height: 0.92; max-width: 15ch; }
+.w-lead { margin: 22px 0 10px; max-width: 30em; font-size: var(--w-lead); line-height: 1.4; }
+.w-clock { margin: 0 0 26px; font-size: var(--w-small); font-weight: 600; color: var(--city-ink-2); }
+.w-account { max-width: 460px; padding: 22px 22px 18px; border-radius: 20px; background: #e6e0d4; scroll-margin: 96px; }
+.welcome .btn.warm, .welcome .btn { box-shadow: none; }
+.welcome .hint, .welcome .pw-checks, .welcome .entry-foot { font-size: 14px; color: var(--city-ink-2); }
+.welcome .link-btn { color: var(--city-creek); }
+.welcome .field label { font-size: 14px; }
+.welcome .field input { font-size: 16px; }
+.w-account .auth-switcher { background: rgba(28, 22, 18, 0.07); box-shadow: none; }
+.w-account .auth-switcher button[aria-selected="true"] { background: var(--city-ink); color: var(--city-cream); box-shadow: none; }
+.w-account .field input { background: #fbf6ea; }
+.w-account .btn.warm, .w-primary { display: inline-flex; justify-content: center; align-items: center; width: 100%; min-height: 52px; border: 0; border-radius: 999px; background: var(--city-creek); color: #fff; font: 700 16px/1 var(--font); cursor: pointer; transition: background-color 180ms ease, transform 160ms var(--ease-out); }
+.w-account .btn.warm:active, .w-primary:active { transform: scale(0.98); }
+@media (hover: hover) and (pointer: fine) { .w-account .btn.warm:hover, .w-primary:hover { background: var(--city-creek-deep); } }
+.w-text { margin-top: 8px; width: 100%; min-height: 44px; border: 0; background: none; font: 700 15px/1 var(--font); color: var(--city-ink); cursor: pointer; }
+.w-wait { display: grid; justify-items: center; gap: 6px; padding: 28px 0; text-align: center; color: var(--city-ink-2); }
+.w-wait .spinner { border-color: rgba(28, 22, 18, 0.15); border-top-color: var(--city-creek); }
+.w-wait small { max-width: 30ch; font-size: 14px; }
+.w-hero-shape { position: absolute; z-index: 1; top: 50%; left: 48%; width: max(120vh, 760px); height: max(120vh, 760px); margin: 0; transform: translateY(-50%); }
+/* The gable: a pitched roof over a wall, the silhouette of New Creek's compounds, filled with rust and a real render. */
+.w-gable { position: absolute; inset: 0; background: var(--city-rust); clip-path: polygon(50% 0%, 100% 34%, 100% 100%, 0% 100%, 0% 34%); overflow: hidden; }
+.w-gable img { position: absolute; inset: 8% 0 0 0; width: 100%; height: 92%; object-fit: cover; object-position: 30% 40%; clip-path: polygon(50% 0%, 100% 28%, 100% 100%, 0% 100%, 0% 28%); }
+.w-hero-shape figcaption { position: absolute; left: 6%; bottom: calc(10vh + 20px); padding: 6px 10px; background: var(--city-ink); color: var(--city-cream); font-size: var(--w-small); font-weight: 600; }
+
+/* Showcase: one working control, blown up; it swaps the field and the picture. */
+.w-show { position: relative; min-height: 92svh; padding: clamp(48px, 9vh, 96px) var(--w-margin); overflow: hidden; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); grid-template-rows: auto 1fr; gap: 32px 40px; transition: background-color 500ms ease, color 500ms ease; }
+.w-show.day { background: var(--city-butter); color: var(--city-ink); }
+.w-show.night { background: var(--city-creek-deep); color: #fff; }
+.w-show-copy h2 { font-size: var(--w-head); line-height: 0.98; }
+.w-show-copy p { margin: 16px 0 0; max-width: 32em; }
+.w-switch { grid-column: 1; align-self: end; display: inline-flex; justify-self: start; max-width: 100%; padding: 0.12em; border-radius: 999px; font: 800 clamp(40px, 5.2vw, 92px)/1 var(--font-display); letter-spacing: -0.04em; background: rgba(0, 0, 0, 0.12); }
+.w-switch button { border: 0; border-radius: 999px; padding: 0.12em 0.42em 0.16em; background: transparent; color: inherit; font: inherit; letter-spacing: inherit; cursor: pointer; transition: background-color 220ms ease, color 220ms ease, transform 160ms var(--ease-out); }
+.w-switch button[aria-checked="true"] { background: currentColor; }
+.w-show.day .w-switch button[aria-checked="true"] { background: var(--city-ink); color: var(--city-butter); }
+.w-show.night .w-switch button[aria-checked="true"] { background: #fff; color: var(--city-creek-deep); }
+.w-switch button:active { transform: scale(0.97); }
+.w-show-picture { grid-column: 2; grid-row: 1 / span 2; align-self: center; margin: 0; }
+.w-show-picture img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; }
+.w-show-picture figcaption { margin-top: 10px; font-size: var(--w-small); font-weight: 600; }
+
+/* First week: four fields, the same bank card a little further along in each. */
+.w-week { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.w-field { position: relative; min-height: 84svh; padding: 32px 28px 28px; display: grid; grid-template-rows: auto 1fr auto; }
+.w-field.f1 { background: var(--city-rust); color: #fff; }
+.w-field.f2 { background: var(--city-butter); }
+.w-field.f3 { background: var(--city-roof-green); color: #fff; }
+.w-field.f4 { background: var(--city-mint); }
+.w-field h2 { position: absolute; top: 32px; left: 28px; right: 28px; font-size: var(--w-head); line-height: 0.98; }
+.w-card { grid-row: 2; align-self: start; margin-top: max(20svh, 200px); justify-self: center; width: min(260px, 100%); padding: 16px 16px 14px; border-radius: 16px; background: #fffdf7; color: var(--city-ink); font-size: var(--w-small); transition: transform 150ms var(--ease-out); }
+@media (hover: hover) and (pointer: fine) { .w-field:hover .w-card { transform: translateY(-6px); } }
+.w-card header, .w-card footer { display: flex; justify-content: space-between; gap: 8px; font-weight: 700; }
+.w-card header span:last-child { color: var(--city-ink-2); font-weight: 600; }
+.w-card ul { list-style: none; margin: 14px 0; padding: 0; display: grid; gap: 8px; }
+.w-card li { display: flex; justify-content: space-between; gap: 10px; }
+.w-card li span:first-child { color: var(--city-ink-2); }
+.w-card footer { margin: 0 -16px -14px; padding: 12px 16px 14px; border-radius: 0 0 16px 16px; background: #efe7d6; }
+.w-card footer b { font-size: var(--w-lead); font-family: var(--font-display); letter-spacing: -0.02em; }
+.w-clause { grid-row: 3; margin: 0; font: 800 var(--w-lead)/1.1 var(--font-display); letter-spacing: -0.02em; max-width: 12ch; }
+
+/* Places: a list with the game's own renders. */
+.w-places { padding: clamp(64px, 12vh, 140px) var(--w-margin); background: var(--w-ground); }
+.w-places h2 { font-size: var(--w-head); line-height: 0.98; margin-bottom: 40px; }
+.w-place-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 48px 32px; }
+.w-place-list li:nth-child(even) { margin-top: 96px; }
+.w-place-list img, .w-place-list video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; background: var(--city-mint); }
+.w-place-list h3 { font-size: var(--w-lead); line-height: 1.1; margin: 16px 0 6px; letter-spacing: -0.02em; }
+.w-place-list p { margin: 0; max-width: 36em; }
+.w-more { margin: 56px 0 0; max-width: 60ch; }
+
+/* Footer: the name first at full width, then the ways to reach us. */
+.w-foot { background: var(--city-rust); color: #fff; padding: 0 var(--w-margin) 28px; overflow: hidden; }
+.w-foot-name { margin: 0; font: 800 clamp(96px, 24vw, 380px)/0.82 var(--font-display); letter-spacing: -0.06em; padding-top: 0.12em; }
+.w-foot-row { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 32px; margin-top: 72px; }
+.w-foot-reach { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.w-foot-reach a { color: var(--city-butter); font: 800 var(--w-lead)/1.15 var(--font-display); letter-spacing: -0.02em; text-decoration: none; }
+.w-foot-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; font-size: var(--w-body); }
+.w-foot-links div { display: grid; gap: 8px; align-content: start; }
+.w-foot-links a, .w-foot-links button { color: #fff; text-decoration: none; border: 0; background: none; font: inherit; text-align: left; padding: 0; cursor: pointer; min-height: 32px; }
+@media (hover: hover) and (pointer: fine) { .w-foot a:hover, .w-foot-links button:hover { text-decoration: underline; text-underline-offset: 4px; } }
+.w-foot-legal { display: flex; justify-content: space-between; align-items: end; gap: 24px; margin-top: 96px; font-size: var(--w-small); }
+.w-foot-legal p { margin: 0; max-width: 70ch; }
+.w-foot-legal a { color: #fff; white-space: nowrap; }
+
+/* Motion: the hero picture opens like a shutter; each section's parts rise in once. */
+@keyframes w-shutter { from { clip-path: inset(0 0 0 100%); } to { clip-path: inset(0 0 0 0); } }
+@keyframes w-settle { from { transform: scale(1.12); } to { transform: scale(1); } }
+.w-hero-shape { animation: w-shutter 1100ms var(--ease-out) both; }
+.w-gable img { animation: w-settle 1400ms var(--ease-out) both; }
+.reveal-on [data-reveal] { opacity: 0; transform: translateY(24px); transition: opacity 600ms var(--ease-out), transform 600ms var(--ease-out); }
+.reveal-on [data-reveal].in { opacity: 1; transform: none; }
+.reveal-on .w-hero [data-reveal]:nth-child(2) { transition-delay: 70ms; }
+.reveal-on .w-hero [data-reveal]:nth-child(3) { transition-delay: 140ms; }
+.reveal-on .w-hero [data-reveal]:nth-child(4) { transition-delay: 210ms; }
+.reveal-on .w-week [data-reveal]:nth-child(2) { transition-delay: 80ms; }
+.reveal-on .w-week [data-reveal]:nth-child(3) { transition-delay: 160ms; }
+.reveal-on .w-week [data-reveal]:nth-child(4) { transition-delay: 240ms; }
+@media (prefers-reduced-motion: reduce) {
+  .w-hero-shape, .w-gable img { animation: none; }
+  .w-show, .w-switch button, .w-card { transition: none; }
+}
+
+@media (min-width: 600px) and (max-width: 899px) {
+  .w-hero { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); padding-right: 0; min-height: 0; align-items: start; }
+  .w-hero-copy { padding-top: 8px; }
+  .w-hero h1 { font-size: clamp(40px, 7.4vw, 60px); }
+  .w-lead { font-size: 20px; }
+  .w-hero-shape { position: relative; top: 0; left: 0; width: 100%; height: 620px; transform: none; margin: 0; }
+  .w-gable { right: -28%; left: 0; }
+  .w-hero-shape figcaption { left: 12px; bottom: 16px; }
+}
+@media (max-width: 899px) {
+  .w-show { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+  .w-show-picture { grid-column: 1; grid-row: auto; }
+  .w-switch { grid-column: 1; font-size: clamp(40px, 13vw, 72px); }
+  .w-week { grid-template-columns: minmax(0, 1fr); }
+  .w-field { min-height: 64svh; grid-template-rows: auto auto 1fr; gap: 24px; padding: 28px 20px; }
+  .w-field .w-clause { grid-row: 2; max-width: none; }
+  .w-field .w-card { grid-row: 3; justify-self: start; align-self: start; margin-top: 0; }
+  .w-field h2 { position: static; grid-row: 1; }
+  .w-place-list { grid-template-columns: minmax(0, 1fr); }
+  .w-place-list li:nth-child(even) { margin-top: 0; }
+  .w-foot-row { grid-template-columns: minmax(0, 1fr); }
+  .w-foot-legal { flex-direction: column; align-items: start; }
+  .w-nav nav a { display: none; }
+}
+@media (max-width: 599px) {
+  .w-hero { grid-template-columns: minmax(0, 1fr); padding: 0 var(--w-margin) 0; min-height: 0; }
+  .w-hero-copy { padding: 8px 0 0; }
+  .w-hero h1 { font-size: clamp(38px, 10.5vw, 72px); }
+  .w-lead { font-size: 20px; }
+  .w-account { max-width: none; }
+  .w-hero-shape { position: relative; top: auto; left: 50%; width: 130vw; height: 92vw; margin-top: 40px; transform: translateX(-50%); }
+  .w-hero-shape figcaption { bottom: 14px; left: calc(15vw + 16px); }
+  .w-show { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+  .w-show-picture { grid-column: 1; grid-row: auto; }
+  .w-switch { grid-column: 1; font-size: clamp(40px, 13vw, 72px); }
+  .w-week { grid-template-columns: minmax(0, 1fr); }
+  .w-field { min-height: 64svh; grid-template-rows: auto auto 1fr; gap: 24px; padding: 28px 20px; }
+  .w-field .w-clause { grid-row: 2; max-width: none; }
+  .w-field .w-card { grid-row: 3; justify-self: start; align-self: start; margin-top: 0; }
+  .w-field h2 { position: static; grid-row: 1; }
+  .w-place-list { grid-template-columns: minmax(0, 1fr); }
+  .w-place-list li:nth-child(even) { margin-top: 0; }
+  .w-foot-row { grid-template-columns: minmax(0, 1fr); }
+  .w-foot-legal { flex-direction: column; align-items: start; }
+  .w-nav nav a { display: none; }
+}
+
+/* ---------- In-game interfaces: the same identity, set for use at a glance ---------- */
+/* Titles take the display face (the city's sign lettering); body text, numbers and controls stay as they were. */
+.panel-head h2, .phone-app-head h2 { font-family: var(--font-display); font-weight: 800; letter-spacing: -0.025em; }
+.panel-head h2 { font-size: 19px; }
+.phone-app-head h2 { font-size: 18px; }
+.section-title { font-family: var(--font-display); font-weight: 800; letter-spacing: -0.015em; text-transform: none; font-size: 15px; color: var(--ink-800); }
+/* Small labels in sentence case rather than tracked capitals. */
+.hud-cash small { text-transform: none; letter-spacing: 0; font-size: 12px; }
+/* One visible focus ring for every control in the game, for keyboard players. */
+.game-root :is(button, a, input, select, textarea, [role="tab"], [role="radio"]):focus-visible { outline: 3px solid var(--city-creek); outline-offset: 2px; }
+:root[data-theme="dark"] .game-root :is(button, a, input, select, textarea, [role="tab"], [role="radio"]):focus-visible { outline-color: #6ee7b7; }

@@ -133,7 +133,7 @@ export function CharacterEditor({ step, look, onChange }: { step: EditorStep; lo
   };
   const sex = look.body === "b" ? "b" : "a";
   const bottom = BOTTOMS.find((b) => b.id === look.bottom) ?? BOTTOMS[2]!;
-  const accessories = look.accessories ?? [];
+  const accessories = useMemo(() => look.accessories ?? [], [look.accessories]);
   const bySlot = useMemo(() => {
     const out = new Map<AccessorySlot, string>();
     for (const id of accessories) {

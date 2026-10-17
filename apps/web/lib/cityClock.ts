@@ -1,5 +1,4 @@
-"use client";
-
+// The city's own clock: Port Harcourt time (WAT), which the 3D world also lights itself by.
 import { useEffect, useState } from "react";
 import { watHour } from "@phlife/shared";
 
@@ -28,21 +27,4 @@ export function useNow(): number | null {
     return () => clearInterval(id);
   }, []);
   return now;
-}
-
-/**
- * A CSS-only Port Harcourt skyline over the creek, tinted for the city's current time of day. No canvas or
- * WebGL, so it costs next to nothing; motion is slow transforms/opacity and stops for reduced motion.
- */
-export function CityBackdrop({ phase }: { phase?: DayPhase }) {
-  const now = useNow();
-  const p = phase ?? (now === null ? "dusk" : dayPhase(now));
-  return (
-    <div className="wl-sky" data-phase={p} aria-hidden="true">
-      <span className="wl-sun" />
-      <span className="wl-skyline" />
-      <span className="wl-lights" />
-      <span className="wl-creek" />
-    </div>
-  );
 }

@@ -44,7 +44,16 @@ const view = new WorldView(host, {
       let i = 0;
       for (const body of ["a", "b"] as const)
         for (const hair of HAIR_STYLES) {
-          players.push({ id: `p${i}`, name: `${body}-${hair}`, appearance: { body, skin: SKIN_TONES[i % 6]!, hair, hairColor: "#3b2314" }, outfit: OUTFITS[i % OUTFITS.length]!.id, x: at[0]! - 160 + (i % 6) * 64, y: at[1]! - 96 + Math.floor(i / 6) * 96 });
+          const top = shared.TOPS[i % shared.TOPS.length]!.id;
+          const bottom = shared.BOTTOMS[(i * 3) % shared.BOTTOMS.length]!.id;
+          players.push({
+            id: `p${i}`,
+            name: `${body}-${hair}`,
+            appearance: { body, build: shared.BODY_BUILDS[i % 3], skin: SKIN_TONES[i % 6]!, hair, hairColor: "#111111", top, topColor: shared.TOP_COLORS[(i * 5) % 8], bottom, bottomColor: bottom === "jeans" ? shared.DENIM_COLORS[i % 4] : shared.BOTTOM_COLORS[i % 6], accessories: i % 4 === 0 ? ["sunglasses"] : i % 5 === 0 ? ["watch", "chain"] : [] },
+            outfit: i % 7 === 3 ? OUTFITS[i % OUTFITS.length]!.id : "plain_tee",
+            x: at[0]! - 160 + (i % 6) * 64,
+            y: at[1]! - 96 + Math.floor(i / 6) * 96,
+          });
           i++;
         }
     }

@@ -248,6 +248,11 @@ export class Avatar {
     this.play("idle", 0);
   }
 
+  /** The look this avatar is rendering (people bodies only). */
+  get look() {
+    return this.body?.look ?? null;
+  }
+
   /** Same body type: dressed in place (returns true). A different body type needs a new avatar (false). */
   setLook(appearance: Appearance, outfit: string): boolean {
     if (this.classic) return this.classic.setLook(appearance, outfit);

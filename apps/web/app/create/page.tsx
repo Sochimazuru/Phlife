@@ -115,7 +115,7 @@ export default function CreatePage() {
     );
   }
 
-  const field = stage === "look" ? STEP_FIELD[edit] : "#bf5a3a";
+  const field = stage === "look" ? STEP_FIELD[edit] : "var(--city-rust)";
   return (
     <main className={`creator-page ${stage}`} style={{ ["--field" as string]: field }}>
       <header className="cr-top">

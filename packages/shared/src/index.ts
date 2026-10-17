@@ -1,5 +1,6 @@
 export * from "./catalog";
 export * from "./wardrobe";
+export * from "./facts";
 export * from "./rules";
 export * from "./missions";
 export * from "./map";
