@@ -127,8 +127,12 @@ export function onServerWaking(fn: (waking: boolean) => void): () => void {
   fn(waking);
   return () => wakeListeners.delete(fn);
 }
-/** Which proxy answers are safe to retry. A POST only on 502/503 (the request never reached the server). */
-export const retryableStatus = (method: "GET" | "POST", status: number) => (method === "GET" ? status === 502 || status === 503 || status === 504 : status === 502 || status === 503);
+/**
+ * Which proxy answers are safe to retry (only ever when the body isn't a PHLife error, which the game server
+ * always sends). A GET also on a bare 500: the web proxy answers 500 when its connection to a service that is
+ * still starting resets. A POST only on 502/503, where the request can't have reached the server.
+ */
+export const retryableStatus = (method: "GET" | "POST", status: number) => (method === "GET" ? status === 500 || status === 502 || status === 503 || status === 504 : status === 502 || status === 503);
 
 async function request<T>(method: "GET" | "POST", path: string, body?: unknown, opts: { retryWake?: boolean } = {}): Promise<T> {
   const retry = opts.retryWake ?? method === "GET";

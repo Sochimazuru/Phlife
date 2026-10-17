@@ -138,6 +138,7 @@ describe("a game server that is waking up", () => {
     expect(retryableStatus("POST", 503)).toBe(true);
     expect(retryableStatus("POST", 504)).toBe(false); // the server may have handled it
     expect(retryableStatus("GET", 504)).toBe(true);
-    expect(retryableStatus("GET", 500)).toBe(false);
+    expect(retryableStatus("GET", 500)).toBe(true); // a bare 500 from the proxy while the service starts
+    expect(retryableStatus("POST", 500)).toBe(false);
   });
 });
