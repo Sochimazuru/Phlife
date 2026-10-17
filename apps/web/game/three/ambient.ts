@@ -11,7 +11,9 @@ import { Avatar } from "./avatar";
 import { KERB_H } from "./coords";
 
 interface Walker {
-  avatar: Avatar;
+  /** Built the first time the camera comes near (see update): startup never pays for distant people. */
+  avatar: Avatar | null;
+  look: [Appearance, string];
   a: THREE.Vector2;
   b: THREE.Vector2;
   t: number;
@@ -50,13 +52,15 @@ export function buildAmbient(lib: AssetLibrary, count = 16): AmbientHandle {
       rand() < 0.25 ? pick(OUTFITS).id : "plain_tee",
     ];
   };
-  const person = () => {
-    const [a, o] = look();
+  const person = ([a, o]: [Appearance, string]) => {
     const av = new Avatar(lib, a, o);
     av.setShadow(false);
     group.add(av.root);
     return av;
   };
+  /** People are created lazily, a couple per frame, only when the camera is near enough to see them. */
+  const PER_FRAME = 2;
+  let built = 0;
 
   // Walkers: along the centre line of the longer sidewalks, back and forth.
   const lanes: Rect[] = WORLD.roads.flatMap((r) => sidewalks(r, WORLD.roads)).filter((r) => Math.max(r.w, r.d) > 24 && Math.min(r.w, r.d) >= 1.4);
@@ -67,12 +71,12 @@ export function buildAmbient(lib: AssetLibrary, count = 16): AmbientHandle {
     const off = (rand() - 0.5) * Math.min(r.w, r.d) * 0.5;
     const a = alongX ? new THREE.Vector2(r.x + 1, r.z + r.d / 2 + off) : new THREE.Vector2(r.x + r.w / 2 + off, r.z + 1);
     const b = alongX ? new THREE.Vector2(r.x + r.w - 1, r.z + r.d / 2 + off) : new THREE.Vector2(r.x + r.w / 2 + off, r.z + r.d - 1);
-    walkers.push({ avatar: person(), a, b, t: rand(), dir: rand() < 0.5 ? 1 : -1, speed: 1.2 + rand() * 0.5, len: a.distanceTo(b), y: KERB_H });
+    walkers.push({ avatar: null, look: look(), a, b, t: rand(), dir: rand() < 0.5 ? 1 : -1, speed: 1.2 + rand() * 0.5, len: a.distanceTo(b), y: KERB_H });
   }
   // Promenade strollers.
   for (let i = 0; i < 5; i++) {
     const z = OZ + 142 + rand() * 6;
-    walkers.push({ avatar: person(), a: new THREE.Vector2(22, z), b: new THREE.Vector2(182, z), t: rand(), dir: rand() < 0.5 ? 1 : -1, speed: 1.0 + rand() * 0.4, len: 160, y: 0 });
+    walkers.push({ avatar: null, look: look(), a: new THREE.Vector2(22, z), b: new THREE.Vector2(182, z), t: rand(), dir: rand() < 0.5 ? 1 : -1, speed: 1.0 + rand() * 0.4, len: 160, y: 0 });
   }
 
   // Idle groups: [x, z, facing radians, pose]
@@ -91,21 +95,20 @@ export function buildAmbient(lib: AssetLibrary, count = 16): AmbientHandle {
     [94.5, 147.4, 0, "sit"],
     [143.5, 147.4, 0, "sit"],
   ];
-  const idlers: Avatar[] = [];
-  for (const [x, lz, heading, pose] of idle) {
-    const z = lz + OZ;
-    const av = person();
-    av.setPosition(x, z, pose === "sit" ? 0.05 : 0);
-    av.setHeading(heading);
-    av.setPose(pose);
-    av.update(rand() * 2);
-    idlers.push(av);
-  }
+  const idlers: { at: THREE.Vector3; heading: number; pose: string | null; look: [Appearance, string]; avatar: Avatar | null; phase: number }[] = idle.map(([x, lz, heading, pose]) => ({
+    at: new THREE.Vector3(x, pose === "sit" ? 0.05 : 0, lz + OZ),
+    heading,
+    pose,
+    look: look(),
+    avatar: null,
+    phase: rand() * 2,
+  }));
 
   const tmp = new THREE.Vector2();
   return {
     group,
     update(dt: number, focus: THREE.Vector3) {
+      built = 0;
       for (const w of walkers) {
         w.t += (w.dir * w.speed * dt) / w.len;
         if (w.t > 1) {
@@ -116,17 +119,32 @@ export function buildAmbient(lib: AssetLibrary, count = 16): AmbientHandle {
           w.dir = 1;
         }
         tmp.lerpVectors(w.a, w.b, w.t);
-        w.avatar.setPosition(tmp.x, tmp.y, w.y);
         // Animate only people near the camera; distant ones still move but skip skinning updates.
         const near = Math.hypot(tmp.x - focus.x, tmp.y - focus.z) < 110;
+        if (!w.avatar) {
+          if (!near || built >= PER_FRAME) continue;
+          w.avatar = person(w.look);
+          built++;
+          w.avatar.setPosition(tmp.x, tmp.y, w.y);
+          w.avatar.update(0); // first step registers the position, not a walk
+        }
+        w.avatar.setPosition(tmp.x, tmp.y, w.y);
         w.avatar.root.visible = near;
         if (near) w.avatar.update(dt);
       }
       for (const a of idlers) {
-        const p = a.root.position;
-        const near = Math.hypot(p.x - focus.x, p.z - focus.z) < 110;
-        a.root.visible = near;
-        if (near) a.update(dt);
+        const near = Math.hypot(a.at.x - focus.x, a.at.z - focus.z) < 110;
+        if (!a.avatar) {
+          if (!near || built >= PER_FRAME) continue;
+          a.avatar = person(a.look);
+          built++;
+          a.avatar.setPosition(a.at.x, a.at.z, a.at.y);
+          a.avatar.setHeading(a.heading);
+          a.avatar.setPose(a.pose);
+          a.avatar.update(a.phase);
+        }
+        a.avatar.root.visible = near;
+        if (near) a.avatar.update(dt);
       }
     },
   };
