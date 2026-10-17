@@ -1,6 +1,16 @@
 import {
   ACCESSORIES,
+  ACCESSORY_IDS,
+  ACCESSORY_ITEMS,
+  BODY_BUILDS,
   BODY_TYPES,
+  BOTTOMS,
+  BOTTOM_COLORS,
+  DENIM_COLORS,
+  FACIAL_HAIR,
+  TOPS,
+  TOP_COLORS,
+  normaliseAccessories,
   FACE_STYLES,
   HAIR_COLORS,
   HAIR_STYLES,
@@ -64,6 +74,7 @@ export interface Character {
   dirtyCooldowns: Set<string>;
 }
 
+const GARMENT_COLOURS = [...TOP_COLORS, ...BOTTOM_COLORS, ...DENIM_COLORS] as [string, ...string[]];
 export const AppearanceInput = z
   .object({
     body: z.enum(BODY_TYPES),
@@ -72,8 +83,22 @@ export const AppearanceInput = z
     hairColor: z.enum(HAIR_COLORS),
     face: z.enum(FACE_STYLES).optional(),
     accessory: z.enum(ACCESSORIES).optional(),
+    // Clothing system (all optional; older clients send none of these).
+    build: z.enum(BODY_BUILDS).optional(),
+    facialHair: z.enum(FACIAL_HAIR).optional(),
+    top: z.enum(TOPS.map((t) => t.id) as [string, ...string[]]).optional(),
+    topColor: z.enum(TOP_COLORS).optional(),
+    bottom: z.enum(BOTTOMS.map((b) => b.id) as [string, ...string[]]).optional(),
+    bottomColor: z.enum(GARMENT_COLOURS).optional(),
+    accessories: z.array(z.enum(ACCESSORY_IDS as [string, ...string[]])).max(ACCESSORY_ITEMS.length).optional(),
   })
-  .strict();
+  .strict()
+  // Stored normalised: one accessory per slot, no cap over full hair, beards only on the male body.
+  .transform((a) => ({
+    ...a,
+    ...(a.accessories ? { accessories: normaliseAccessories(a.accessories, a.hair) } : {}),
+    ...(a.facialHair && a.body !== "a" ? { facialHair: "none" as const } : {}),
+  }));
 
 export const CreateCharacterInput = z
   .object({

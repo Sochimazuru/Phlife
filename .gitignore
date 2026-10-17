@@ -16,3 +16,6 @@ test-results/
 .asset-cache/
 
 .env.staging.local
+
+# Taste Skill working files (direction sheets, inspector screenshots)
+.taste-skill/

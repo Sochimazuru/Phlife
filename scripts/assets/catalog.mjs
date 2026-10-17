@@ -157,15 +157,5 @@ export const KITS = {
     ],
     animations: ["idle", "walk", "sprint", "sit", "interact-right", "emote-yes", "pick-up"],
   },
-  // Human-proportioned avatar base: Quaternius's CC0 humanoid mannequin (1.83 m, 53-joint rig) with the
-  // clips the game uses. PHLife paints clothing/skin per vertex and adds original hair at runtime.
-  humans: {
-    prefix: "hum",
-    pack: "universal-animation-library",
-    dir: "Animation Library[Standard]/Godot",
-    models: [{ id: "AnimationLibrary_Godot_Standard", scale: 1 }],
-    // Fingers hold their rest curl; animating 30 finger joints would triple the download for little gain.
-    dropChannels: /^DEF-(f_|thumb)/,
-    animations: ["Idle_Loop", "Walk_Loop", "Jog_Fwd_Loop", "Sprint_Loop", "Dance_Loop", "Sitting_Idle_Loop", "Idle_Talking_Loop", "Interact", "PickUp_Table", "Driving_Loop", "Walk_Formal_Loop"],
-  },
+  // Human characters (bodies, hair, animations) are built by build-people.mjs.
 };

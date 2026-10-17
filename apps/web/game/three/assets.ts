@@ -4,9 +4,12 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import type { PeopleKit } from "./people";
 import { KIT_CELLS, ROOFS, TRIMS, WALLS, canvasTexture, imageToCanvas, recolorCells, windowGlowTexture, type Cell } from "./palette";
 
-export const KIT_FILES = ["commercial", "suburban", "industrial", "street", "vehicles", "nature", "furniture", "characters", "humans"] as const;
+/** "characters" is the Kenney fallback avatar kit; people-* are the human bodies, hair and animations. */
+export const KIT_FILES = ["commercial", "suburban", "industrial", "street", "vehicles", "nature", "furniture", "characters", "people-male", "people-female", "people-hair"] as const;
+export const PEOPLE_KITS = ["people-male", "people-female", "people-hair"] as const;
 export type KitName = (typeof KIT_FILES)[number];
 export const PALETTE_VARIANTS = 8;
 
@@ -73,8 +76,9 @@ export class AssetLibrary {
   readonly models = new Map<string, StaticModel>();
   readonly characters = new Map<string, CharacterTemplate>();
   animations: THREE.AnimationClip[] = [];
-  /** Human-proportioned avatar base (Quaternius CC0 mannequin) and its clips, if the kit is loaded. */
-  human: { object: THREE.Object3D; animations: THREE.AnimationClip[] } | null = null;
+  /** Human bodies, hair and clips (Quaternius CC0 base characters), once all three people kits are loaded. */
+  people: PeopleKit | null = null;
+  private peopleParts: Partial<{ male: THREE.Object3D; female: THREE.Object3D; hair: Map<string, THREE.Mesh>; clips: THREE.AnimationClip[] }> = {};
   private kitImages = new Map<KitName, HTMLCanvasElement>();
   private kitMaterials = new Map<string, THREE.MeshLambertMaterial>();
 
@@ -94,9 +98,26 @@ export class AssetLibrary {
 
   private ingest(kit: KitName, scene: THREE.Object3D, animations: THREE.AnimationClip[]) {
     scene.updateMatrixWorld(true);
-    if (kit === "humans") {
-      const node = scene.children[0];
-      if (node) this.human = { object: node, animations };
+    if (kit === "people-male" || kit === "people-female" || kit === "people-hair") {
+      const parts = this.peopleParts;
+      if (kit === "people-hair") {
+        const hair = new Map<string, THREE.Mesh>();
+        // Nodes are named "hair.<Name>"; GLTFLoader drops the "." when it sanitises node names.
+        const hairName = (n: string) => /^hair\.?((?:Hair|Eyebrows)_\w+)$/.exec(n)?.[1];
+        scene.traverse((o) => {
+          if (!(o as THREE.Mesh).isMesh) return;
+          const k = hairName(o.name) ?? hairName(o.parent?.name ?? "");
+          if (k) hair.set(k, o as THREE.Mesh);
+        });
+        parts.hair = hair;
+      } else {
+        const node = scene.getObjectByName(kit === "people-male" ? "pplmale" : "pplfemale") ?? scene.getObjectByName(kit === "people-male" ? "ppl.male" : "ppl.female") ?? scene;
+        if (kit === "people-male") {
+          parts.male = node;
+          parts.clips = animations;
+        } else parts.female = node;
+      }
+      if (parts.male && parts.female && parts.hair && parts.clips) this.people = { male: parts.male, female: parts.female, hair: parts.hair, clips: parts.clips };
       return;
     }
     if (kit === "characters") {

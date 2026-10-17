@@ -8,9 +8,18 @@ export interface Appearance {
   skin: string;
   hair: string;
   hairColor: string;
-  /** Optional (older characters don't have them): face style and an accessory. */
+  /** Optional (older characters don't have them): face style (brow shape) and an accessory. */
   face?: string;
+  /** Legacy single accessory; superseded by `accessories` (one per slot). */
   accessory?: string;
+  /** Added with the clothing system; all optional, filled in by resolveLook() (wardrobe.ts). */
+  build?: string;
+  facialHair?: string;
+  top?: string;
+  topColor?: string;
+  bottom?: string;
+  bottomColor?: string;
+  accessories?: string[];
 }
 
 export interface CharacterDTO {

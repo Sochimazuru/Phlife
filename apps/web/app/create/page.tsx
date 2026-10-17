@@ -1,62 +1,113 @@
 "use client";
 
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { HAIR_COLORS, SKIN_TONES, STARTING_CASH, formatNaira, type Appearance } from "@phlife/shared";
-import { AppearanceFields } from "@/components/AppearancePicker";
+import { QUESTIONS, STARTING_CASH, formatNaira, type Appearance } from "@phlife/shared";
 import { CharacterPreview3D } from "@/components/CharacterPreview3D";
-import { CityBackdrop } from "@/components/CityBackdrop";
 import { LifePathPicker } from "@/components/city/Onboarding";
+import { CharacterEditor, DEFAULT_LOOK, EDITOR_STEPS, STEP_FIELD, type EditorStep } from "@/components/creator/CharacterEditor";
 import { ApiError, api } from "@/lib/api";
 
-type Step = "look" | "path";
+type Stage = "look" | "path";
+const FOCUS: Record<EditorStep, "full" | "face"> = { body: "full", hair: "face", clothes: "full", extras: "face" };
+const VIEW: Record<EditorStep, "three" | "front"> = { body: "three", hair: "three", clothes: "front", extras: "three" };
 
-/** First run: choose a look, then a life path. Both steps are short and can be changed later. */
+const draftKey = (u: string) => `phlife.creator.${u}`;
+function readDraft(u: string): { look: Appearance; step: EditorStep } | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(draftKey(u)) ?? "null") as { look?: Appearance; step?: EditorStep } | null;
+    return v?.look ? { look: { ...DEFAULT_LOOK, ...v.look }, step: v.step ?? "body" } : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * First run: make your character (body, hair, clothes, extras), then choose a life path. The look is kept as a
+ * draft until it's saved, the questions keep their answers through a refresh, and either stage can be revisited.
+ */
 export default function CreatePage() {
   const router = useRouter();
   const [username, setUsername] = useState<string | null>(null);
-  const [look, setLook] = useState<Appearance>({ body: "a", skin: SKIN_TONES[2], hair: "lowcut", hairColor: HAIR_COLORS[0] });
+  const [look, setLook] = useState<Appearance>(DEFAULT_LOOK);
+  const [edit, setEdit] = useState<EditorStep>("body");
+  const [stage, setStage] = useState<Stage>("look");
+  const [hasCharacter, setHasCharacter] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [nameClash, setNameClash] = useState(false);
   const [altName, setAltName] = useState("");
   const [saving, setSaving] = useState(false);
-  const [step, setStep] = useState<Step>("look");
-  // One continuous journey: the look, each question, then the result (shown as a single track).
-  const [pathAt, setPathAt] = useState<{ at: number; of: number }>({ at: 0, of: 1 });
-  const journey = step === "look" ? 0.08 : 0.2 + 0.8 * (pathAt.at / Math.max(1, pathAt.of));
+  const [pathAt, setPathAt] = useState({ at: 0, of: QUESTIONS.length });
 
   useEffect(() => {
     api
       .me()
-      .then((me) => {
-        if (!me.user) router.replace("/");
-        else if (me.hasCharacter) router.replace("/play");
-        else setUsername(me.user.username);
+      .then(async (me) => {
+        if (!me.user) return router.replace("/");
+        if (me.hasCharacter) {
+          // A character but no life path yet (a refresh during the questions): carry on from there.
+          const { character } = await api.character();
+          if (character.onboarded) return router.replace("/play");
+          setLook({ ...DEFAULT_LOOK, ...character.appearance });
+          setHasCharacter(true);
+          setStage("path");
+        } else {
+          const d = readDraft(me.user.username);
+          if (d) {
+            setLook(d.look);
+            setEdit(d.step);
+          }
+        }
+        setUsername(me.user.username);
       })
       .catch(() => router.replace("/"));
   }, [router]);
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
+  useEffect(() => {
+    if (!username || hasCharacter) return;
+    try {
+      localStorage.setItem(draftKey(username), JSON.stringify({ look, step: edit }));
+    } catch {
+      // storage blocked: the draft just isn't kept
+    }
+  }, [username, hasCharacter, look, edit]);
+
+  const idx = EDITOR_STEPS.findIndex((s) => s.id === edit);
+  const meta = EDITOR_STEPS[idx]!;
+  const last = idx === EDITOR_STEPS.length - 1;
+  // One track across the whole setup: four look steps, the questions and the result.
+  const units = EDITOR_STEPS.length + QUESTIONS.length + 1;
+  const journey = stage === "look" ? (idx + 0.5) / units : (EDITOR_STEPS.length + pathAt.at + 0.5) / units;
+
+  async function save(e?: FormEvent) {
+    e?.preventDefault();
+    if (!last) return setEdit(EDITOR_STEPS[idx + 1]!.id);
     setError(null);
     setSaving(true);
     try {
-      await api.createCharacter(look, nameClash ? altName.trim() : undefined);
-      setStep("path");
-      setSaving(false);
+      if (hasCharacter) await api.action("restyle", { appearance: look });
+      else await api.createCharacter(look, nameClash ? altName.trim() : undefined);
+      setHasCharacter(true);
+      try {
+        if (username) localStorage.removeItem(draftKey(username));
+      } catch {
+        // ignore
+      }
+      setStage("path");
     } catch (err) {
       // Very rare: someone took this name as their public name between sign-up and now.
       if (err instanceof ApiError && err.code === "name_taken") setNameClash(true);
       setError(err instanceof ApiError ? err.message.replace(/^[a-z]+: /, "") : "Couldn't save your look. Please try again.");
+    } finally {
       setSaving(false);
     }
   }
 
   if (!username) {
     return (
-      <main className="entry">
-        <CityBackdrop />
-        <div role="status" className="auth-loading" style={{ color: "#cbd5e1" }}>
+      <main className="creator-page loading" aria-busy="true">
+        <div role="status" className="cr-wait">
           <div className="spinner" />
           Loading…
         </div>
@@ -64,70 +115,102 @@ export default function CreatePage() {
     );
   }
 
+  const field = stage === "look" ? STEP_FIELD[edit] : "#bf5a3a";
   return (
-    <main className="entry">
-      <CityBackdrop />
-      <div className={`entry-card creator journey ${step}`}>
-        <header className="journey-head">
-          <ol className="steps" aria-label="Setting up">
-            <li aria-current={step === "look" ? "step" : undefined} className={step === "path" ? "done" : ""}>
-              <span className="step-n" aria-hidden="true">{step === "path" ? "✓" : "1"}</span> Your look
-            </li>
-            <li aria-current={step === "path" ? "step" : undefined}>
-              <span className="step-n" aria-hidden="true">2</span> Your path
-            </li>
-          </ol>
-          <div className="journey-track" role="progressbar" aria-label="Setup progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(journey * 100)}>
-            <span style={{ transform: `scaleX(${journey})` }} />
-          </div>
-        </header>
-        {step === "path" ? (
-          <div className="journey-body" key="path">
-            <div>
-              <h1 className="creator-title">What do you want to build in PH?</h1>
-              <p className="tagline">Your answers shape your first goals, not your future. The city stays open to you.</p>
+    <main className={`creator-page ${stage}`} style={{ ["--field" as string]: field }}>
+      <header className="cr-top">
+        <span className="cr-mark">
+          PH<span>Life</span>
+        </span>
+        <ol className="cr-journey" aria-label="Setting up">
+          <li aria-current={stage === "look" ? "step" : undefined} className={stage === "path" ? "done" : ""}>
+            {stage === "path" ? (
+              <button type="button" className="cr-back-look" onClick={() => setStage("look")}>
+                Your look
+              </button>
+            ) : (
+              "Your look"
+            )}
+          </li>
+          <li aria-current={stage === "path" ? "step" : undefined}>Your path</li>
+        </ol>
+        <div className="cr-track" role="progressbar" aria-label="Setup progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(journey * 100)}>
+          <span style={{ transform: `scaleX(${journey})` }} />
+        </div>
+      </header>
+
+      {stage === "look" ? (
+        <form className="cr-split" onSubmit={save}>
+          <section className="cr-stage" aria-label="Your character">
+            <CharacterPreview3D appearance={look} outfit="plain_tee" fluid focus={FOCUS[edit]} view={VIEW[edit]} />
+            <p className="cr-handle">@{username}</p>
+          </section>
+          <section className="cr-panel" aria-labelledby="cr-title">
+            <nav className="cr-tabs" aria-label="Character steps">
+              {EDITOR_STEPS.map((s, i) => (
+                <button key={s.id} type="button" aria-current={s.id === edit ? "step" : undefined} className={i < idx ? "done" : ""} onClick={() => setEdit(s.id)}>
+                  {s.label}
+                </button>
+              ))}
+            </nav>
+            <div className="cr-head">
+              <h1 id="cr-title">{meta.title}</h1>
+              <p>{meta.note}</p>
             </div>
-            <LifePathPicker onDone={() => router.push("/play")} onSkip={() => router.push("/play")} onStepChange={(at, of) => setPathAt({ at, of })} />
-          </div>
-        ) : (
-          <form onSubmit={submit} className="creator-form look-grid">
-            <div className="look-preview">
-              <div className="creator-preview">
-                <CharacterPreview3D appearance={look} outfit="plain_tee" fluid />
-              </div>
-            </div>
-            <div className="look-options">
-              <div>
-                <h1 className="creator-title">How do you want to look?</h1>
-                <p className="tagline">
-                  You&apos;ll appear as <b>@{username}</b>. You can change your hair and clothes later.
-                </p>
-              </div>
-              <AppearanceFields look={look} onChange={setLook} />
-              <p className="hint look-start">
-                You start in a rented self-con room in New Creek Layout with {formatNaira(STARTING_CASH)} and a week&apos;s rent paid.
-              </p>
+            <div className="cr-options" key={edit}>
+              <CharacterEditor step={edit} look={look} onChange={setLook} />
               {nameClash && (
-                <div className="field" style={{ marginBottom: 0 }}>
+                <div className="field">
                   <label htmlFor="alt">Public name</label>
                   <input id="alt" value={altName} onChange={(e) => setAltName(e.target.value)} minLength={2} maxLength={20} autoComplete="off" />
                   <span className="hint">Letters, spaces, apostrophes or hyphens. Don&apos;t use your full real name.</span>
                 </div>
               )}
+              {last && <p className="cr-fact">You start in a rented self-con room in New Creek Layout with {formatNaira(STARTING_CASH)} and a week&apos;s rent paid.</p>}
             </div>
-            <div className="look-actions">
+            <footer className="cr-actions">
               {error && (
                 <p className="error-text" role="alert">
                   {error}
                 </p>
               )}
-              <button className="btn warm block" type="submit" disabled={saving || (nameClash && altName.trim().length < 2)}>
-                {saving ? "Saving…" : "Continue"}
-              </button>
-            </div>
-          </form>
-        )}
-      </div>
+              <div className="cr-buttons">
+                {idx > 0 ? (
+                  <button type="button" className="cr-link" onClick={() => setEdit(EDITOR_STEPS[idx - 1]!.id)}>
+                    <ArrowLeft size={16} aria-hidden="true" /> {EDITOR_STEPS[idx - 1]!.label}
+                  </button>
+                ) : (
+                  <span />
+                )}
+                <button className="cr-primary" type="submit" disabled={saving || (nameClash && altName.trim().length < 2)}>
+                  {saving ? "Saving…" : last ? (hasCharacter ? "Save and continue" : "Save my look") : `Next: ${EDITOR_STEPS[idx + 1]!.label}`}
+                  {!saving && <ArrowRight size={17} aria-hidden="true" />}
+                </button>
+              </div>
+            </footer>
+          </section>
+        </form>
+      ) : (
+        <div className="cr-path">
+          <div className="cr-path-head">
+            <h1>What will you build in PH?</h1>
+            <p>Five quick questions shape your first goals, not your future. The whole city stays open to you.</p>
+          </div>
+          <LifePathPicker
+            persistKey={`phlife.path.${username}`}
+            onDone={() => {
+              try {
+                sessionStorage.removeItem(`phlife.path.${username}`);
+              } catch {
+                // ignore
+              }
+              router.push("/play");
+            }}
+            onSkip={() => router.push("/play")}
+            onStepChange={(at, of) => setPathAt({ at, of })}
+          />
+        </div>
+      )}
     </main>
   );
 }

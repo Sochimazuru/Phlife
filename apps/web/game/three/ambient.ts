@@ -2,7 +2,7 @@
 // customers at the bole spot, keke drivers waiting and people resting on promenade benches. They have
 // no names, no collision and are never sent to or validated by the server.
 import * as THREE from "three";
-import { HAIR_COLORS, HAIR_STYLES, NEW_CREEK_OFFSET, OUTFITS, SKIN_TONES, WORLD, rng, sidewalks, type Appearance, type Rect } from "@phlife/shared";
+import { BODY_BUILDS, BOTTOMS, BOTTOM_COLORS, DENIM_COLORS, HAIR_COLORS, HAIR_STYLES, NEW_CREEK_OFFSET, OUTFITS, SKIN_TONES, TOPS, TOP_COLORS, WORLD, rng, sidewalks, type Appearance, type Rect } from "@phlife/shared";
 
 /** New Creek coordinates below are authored in its local frame; this moves them into the city. */
 const OZ = NEW_CREEK_OFFSET.z;
@@ -31,10 +31,25 @@ export function buildAmbient(lib: AssetLibrary, count = 16): AmbientHandle {
   group.name = "ambient-people";
   const rand = rng(2024);
   const pick = <T>(l: readonly T[]) => l[Math.floor(rand() * l.length)]!;
-  const look = (): [Appearance, string] => [
-    { body: rand() < 0.5 ? "a" : "b", skin: pick(SKIN_TONES), hair: pick(HAIR_STYLES), hairColor: pick(HAIR_COLORS.slice(0, 2)) },
-    pick(OUTFITS).id,
-  ];
+  // Everyday clothes chosen from the same wardrobe as players; now and then a shop outfit (hi-vis, Ankara…).
+  const look = (): [Appearance, string] => {
+    const bottom = pick(BOTTOMS).id;
+    return [
+      {
+        body: rand() < 0.5 ? "a" : "b",
+        build: pick(BODY_BUILDS),
+        skin: pick(SKIN_TONES),
+        hair: pick(HAIR_STYLES),
+        hairColor: pick(HAIR_COLORS.slice(0, 2)),
+        top: pick(TOPS).id,
+        topColor: pick(TOP_COLORS),
+        bottom,
+        bottomColor: bottom === "jeans" ? pick(DENIM_COLORS) : pick(BOTTOM_COLORS),
+        accessories: rand() < 0.25 ? [pick(["sunglasses", "watch", "chain", "earrings"])] : [],
+      },
+      rand() < 0.25 ? pick(OUTFITS).id : "plain_tee",
+    ];
+  };
   const person = () => {
     const [a, o] = look();
     const av = new Avatar(lib, a, o);

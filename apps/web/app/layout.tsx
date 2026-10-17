@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "@fontsource-variable/plus-jakarta-sans";
+import "@fontsource-variable/libre-franklin";
 import "./globals.css";
 
 export const metadata: Metadata = {

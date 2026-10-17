@@ -1,12 +1,12 @@
 // Classic avatars: Kenney "Mini Characters" (CC0, rigged, animated) cloned per player, with the player's
 // chosen skin tone, hair colour and outfit painted into a per-look copy of the swatch atlas. Kept as the
-// low-cost fallback (?avatars=classic, or if the human kit fails to load). See humanAvatar.ts for the
-// default human-proportioned avatar.
+// low-cost fallback (?avatars=classic, or if the people kits fail to load). See people.ts for the
+// default human avatar.
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import { OUTFITS, type Appearance } from "@phlife/shared";
 import type { AssetLibrary } from "./assets";
-import { buildHumanBody, type HumanBody } from "./humanAvatar";
+import { buildPerson, peopleReady, type PersonBody } from "./people";
 import { canvasTexture, recolorCells, type Cell } from "./palette";
 
 /** Which atlas cells play which role on each model (found by inspecting each model's UV usage). */
@@ -204,17 +204,18 @@ export class ClassicAvatar {
 }
 
 const forceClassic = typeof location !== "undefined" && new URLSearchParams(location.search).get("avatars") === "classic";
-/** Slight readability boost at city-camera distance (1.83 m mannequin → ~1.9 m). */
-const HUMAN_SCALE = 1.04;
+/** Slight readability boost at city-camera distance (1.77–1.81 m bodies → ~1.85 m). */
+const HUMAN_SCALE = 1.03;
 
 /**
- * Player and pedestrian avatar. Default: the human-proportioned body (humanAvatar.ts). Falls back to the
- * classic Kenney figure when the human kit isn't loaded, or with ?avatars=classic (lower cost).
+ * Player and pedestrian avatar. Default: a real human body with fitted clothes, hair and accessories
+ * (people.ts). Falls back to the classic Kenney figure when the people kits aren't loaded, or with
+ * ?avatars=classic (lower cost).
  */
 export class Avatar {
   readonly root: THREE.Group;
   private classic: ClassicAvatar | null = null;
-  private body: HumanBody | null = null;
+  private body: PersonBody | null = null;
   private inner: THREE.Object3D | null = null;
   private mixer: THREE.AnimationMixer | null = null;
   private actions = new Map<string, THREE.AnimationAction>();
@@ -227,38 +228,32 @@ export class Avatar {
   modelId: string;
 
   constructor(lib: AssetLibrary, appearance: Appearance, outfit: string, debug?: { modelId?: string; raw?: boolean }) {
-    if (!lib.human || forceClassic || debug) {
+    if (!peopleReady(lib.people) || forceClassic || debug) {
       this.classic = new ClassicAvatar(lib, appearance, outfit, debug);
       this.root = this.classic.root;
       this.modelId = this.classic.modelId;
       return;
     }
     this.root = new THREE.Group();
-    this.modelId = "hum.base";
-    this.body = buildHumanBody(lib.human, appearance, outfit);
+    this.modelId = appearance.body === "b" ? "ppl.female" : "ppl.male";
+    this.body = buildPerson(lib.people!, appearance, outfit);
     this.inner = new THREE.Group();
     // The mannequin faces +z (glTF convention; foot → toe points +z), which is also the game's heading-0 front,
     // so no extra rotation: a π turn here made everyone run backwards.
     this.inner.add(this.body.model);
-    this.applyBuild(appearance);
+    this.inner.scale.setScalar(HUMAN_SCALE);
     this.root.add(this.inner);
     this.mixer = new THREE.AnimationMixer(this.body.model);
     for (const [k, clip] of this.body.clips) this.actions.set(k, this.mixer.clipAction(clip));
     this.play("idle", 0);
   }
 
+  /** Same body type: dressed in place (returns true). A different body type needs a new avatar (false). */
   setLook(appearance: Appearance, outfit: string): boolean {
     if (this.classic) return this.classic.setLook(appearance, outfit);
+    if ((appearance.body === "b" ? "ppl.female" : "ppl.male") !== this.modelId) return false;
     this.body!.setLook(appearance, outfit);
-    this.applyBuild(appearance);
     return true;
-  }
-
-  /** The base mannequin is athletic; slim it to everyday proportions. Build "b" is slimmer and shorter. */
-  private applyBuild(a: Appearance) {
-    const b = a.body === "b";
-    // Mild, near-uniform slimming: strong x/z squash also narrowed the head and made it look pinched.
-    this.inner!.scale.set(HUMAN_SCALE * (b ? 0.88 : 0.94), HUMAN_SCALE * (b ? 0.96 : 1), HUMAN_SCALE * (b ? 0.9 : 0.95));
   }
 
   private play(name: string, fade = 0.2) {

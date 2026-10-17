@@ -26,8 +26,11 @@ export function LifePathPicker({
   onDone,
   onSkip,
   onStepChange,
+  persistKey,
   submitLabel = "Start",
 }: {
+  /** Keep answers, position and choices in sessionStorage under this key (survives a refresh). */
+  persistKey?: string;
   initial?: LifePathId | null;
   onDone: (c: CharacterDTO, message: string) => void;
   onSkip?: () => void;
@@ -35,8 +38,16 @@ export function LifePathPicker({
   onStepChange?: (at: number, of: number) => void;
   submitLabel?: string;
 }) {
-  const [answers, setAnswers] = useState<Record<string, string>>({});
-  const [step, setStep] = useState(0); // 0..QUESTIONS.length-1 = questions; QUESTIONS.length = result
+  const saved = (() => {
+    if (!persistKey || typeof sessionStorage === "undefined") return null;
+    try {
+      return JSON.parse(sessionStorage.getItem(persistKey) ?? "null") as { answers: Record<string, string>; step: number; choice: LifePathId | null; ambition: string | null } | null;
+    } catch {
+      return null;
+    }
+  })();
+  const [answers, setAnswers] = useState<Record<string, string>>(saved?.answers ?? {});
+  const [step, setStep] = useState(saved?.step ?? 0); // 0..QUESTIONS.length-1 = questions; QUESTIONS.length = result
   // Which way the last move went, so the next card slides in from the right side.
   const [dir, setDir] = useState<"fwd" | "back">("fwd");
   const go = (to: number) => {
@@ -46,8 +57,16 @@ export function LifePathPicker({
   const stepChange = useRef(onStepChange);
   stepChange.current = onStepChange;
   useEffect(() => stepChange.current?.(step, QUESTIONS.length), [step]);
-  const [choice, setChoice] = useState<LifePathId | null>(initial ?? null);
-  const [ambition, setAmbition] = useState<string | null>(null);
+  const [choice, setChoice] = useState<LifePathId | null>(saved?.choice ?? initial ?? null);
+  const [ambition, setAmbition] = useState<string | null>(saved?.ambition ?? null);
+  useEffect(() => {
+    if (!persistKey) return;
+    try {
+      sessionStorage.setItem(persistKey, JSON.stringify({ answers, step, choice, ambition }));
+    } catch {
+      // storage blocked: answers just don't survive a refresh
+    }
+  }, [persistKey, answers, step, choice, ambition]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const { path: suggested, scores } = suggestPath(answers);

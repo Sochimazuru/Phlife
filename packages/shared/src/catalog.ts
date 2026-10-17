@@ -177,10 +177,11 @@ export const DAILY: DailyRewardRule = { base: 1_000, perStreakDay: 250, maxBonus
 
 // Appearance options for character creation.
 export const SKIN_TONES = ["#4a2b1a", "#5c3a24", "#6f4630", "#8a5a3c", "#a9714d", "#c68a62"] as const;
-export const HAIR_STYLES = ["lowcut", "afro", "braids", "bun", "bald", "twists", "locs", "curls"] as const;
+export const HAIR_STYLES = ["lowcut", "afro", "braids", "bun", "bald", "twists", "locs", "curls", "parted", "long"] as const;
 export const HAIR_COLORS = ["#111111", "#3b2314", "#6b4423", "#b45309"] as const;
 export const BODY_TYPES = ["a", "b"] as const;
 export const FACE_STYLES = ["calm", "bright", "bold"] as const;
+/** Legacy single-accessory field (older characters); see ACCESSORY_ITEMS in wardrobe.ts. */
 export const ACCESSORIES = ["none", "glasses", "cap", "earrings", "chain"] as const;
 
 export const byId = <T extends { id: string }>(list: readonly T[], id: string): T | undefined =>

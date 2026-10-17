@@ -53,7 +53,10 @@ const nextConfig = {
     // eval. The realtime socket is a different origin in local dev (port 2567), so ws:/wss: are allowed
     // unless NEXT_PUBLIC_WS_URL pins it to one endpoint.
     const dev = process.env.NODE_ENV !== "production";
-    const ws = process.env.NEXT_PUBLIC_WS_URL ? new URL(process.env.NEXT_PUBLIC_WS_URL).origin.replace(/^http/, "ws") : "ws: wss:";
+    // The realtime socket's host, plus its https form: the client pings it to wake a sleeping game service.
+    const ws = process.env.NEXT_PUBLIC_WS_URL
+      ? `${new URL(process.env.NEXT_PUBLIC_WS_URL).origin.replace(/^http/, "ws")} ${new URL(process.env.NEXT_PUBLIC_WS_URL.replace(/^ws/, "http")).origin}`
+      : "ws: wss:";
     const csp = [
       "default-src 'self'",
       `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""}`,

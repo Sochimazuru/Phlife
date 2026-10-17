@@ -89,6 +89,25 @@ describe("character creation", () => {
     expect((await c.post("/api/character", { name: "Valid Name", appearance: { ...APPEARANCE, skin: "#00ff00" } })).status).toBe(400);
     expect((await c.post("/api/character", { name: "Fuck", appearance: APPEARANCE })).status).toBe(400);
   });
+
+  it("stores the full look (build, clothes, accessories) and keeps it valid", async () => {
+    const c = new Client(srv.url);
+    await c.post("/api/auth/register", { email: mail(), username: uniqueName("w"), password: "a strong passphrase" });
+    // Unknown garments and colours are refused.
+    expect((await c.post("/api/character", { appearance: { ...APPEARANCE, top: "spacesuit" } })).status).toBe(400);
+    expect((await c.post("/api/character", { appearance: { ...APPEARANCE, topColor: "#00ff00" } })).status).toBe(400);
+    expect((await c.post("/api/character", { appearance: { ...APPEARANCE, accessories: ["crown"] } })).status).toBe(400);
+    const look = { body: "b", skin: "#6f4630", hair: "afro", hairColor: "#111111", build: "broad", facialHair: "beard", top: "polo", topColor: "#0f766e", bottom: "jeans", bottomColor: "#2b4a75", accessories: ["glasses", "sunglasses", "cap", "hoops", "watch"] };
+    const made = await c.post<{ character: CharacterDTO }>("/api/character", { appearance: look });
+    expect(made.status).toBe(201);
+    // One item per slot (the later sunglasses replace the glasses), no cap over an afro, no beard on this body.
+    expect(made.body.character.appearance).toMatchObject({ build: "broad", top: "polo", bottom: "jeans", facialHair: "none", accessories: ["sunglasses", "hoops", "watch"] });
+    // It comes back the same after a reload, and a restyle keeps it whole.
+    expect((await c.get<{ character: CharacterDTO }>("/api/character")).body.character.appearance).toMatchObject({ top: "polo", bottomColor: "#2b4a75" });
+    const restyled = await c.post<{ character: CharacterDTO }>("/api/actions/restyle", { appearance: { ...look, hair: "lowcut", accessories: ["cap"] } });
+    expect(restyled.status).toBe(200);
+    expect(restyled.body.character.appearance).toMatchObject({ hair: "lowcut", accessories: ["cap"], top: "polo" });
+  });
 });
 
 describe("server-validated economy", () => {

@@ -100,7 +100,23 @@ export class ApiError extends Error {
 const WAKE_BUDGET_MS = 90_000;
 let waking = false;
 const wakeListeners = new Set<(waking: boolean) => void>();
+// On hosts that sleep idle services (Render's free plan), a request proxied from the web service does not wake
+// the game service; a direct request to the game's own address does. That address is public already: it is
+// the realtime socket's host. So while requests are being retried, ping it (no-cors, no data) every 20 s.
+let lastWake = 0;
+function wakeGameServer() {
+  const ws = process.env.NEXT_PUBLIC_WS_URL;
+  if (!ws || typeof fetch !== "function" || Date.now() - lastWake < 20_000) return;
+  lastWake = Date.now();
+  try {
+    const origin = new URL(ws.replace(/^ws/, "http")).origin;
+    void fetch(`${origin}/api/health`, { mode: "no-cors", cache: "no-store", credentials: "omit" }).catch(() => undefined);
+  } catch {
+    // malformed URL: nothing to wake
+  }
+}
 function setWaking(w: boolean) {
+  if (w) wakeGameServer();
   if (waking === w) return;
   waking = w;
   for (const fn of wakeListeners) fn(w);

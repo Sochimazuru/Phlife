@@ -325,7 +325,8 @@ export class WorldView {
     this.structures = buildStructures(this.lib);
     const low = this.quality === "low";
     this.traffic = buildTraffic(this.lib, low ? 8 : 14);
-    this.ambient = buildAmbient(this.lib, low ? 10 : this.quality === "medium" ? 18 : 26);
+    // Fewer pedestrians than with the old mannequins: each is now a full human body with fitted clothes.
+    this.ambient = buildAmbient(this.lib, low ? 8 : this.quality === "medium" ? 12 : 18);
     this.outdoor = [ground, roads, this.water.group, this.city.group, this.airport.group, this.structures.group, this.traffic.group, this.ambient.group];
     if (params.get("debug") === "routes") {
       const { buildDebugRoutes } = await import("./debugRoutes");
