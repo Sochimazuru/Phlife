@@ -79,6 +79,20 @@ describe("client analytics events", () => {
     expect((await send({ kind: "load_failed", message: "TypeError at line 3" })).status).toBe(400);
   });
 
+  it("accepts coarse device details on graphics faults and groups them for the health page", async () => {
+    const p = await newPlayer(srv.url);
+    const send = (props: unknown) => p.client.post<{ accepted: number }>("/api/analytics/events", { sessionId: "sess_abcdefgh", events: [{ id: eid(), name: "client.error", props }] });
+    const tablet = { quality: "high", gpu: "mali", dpr: 2, mp: 4.1, maxTex: 8192, touch: 1 };
+    expect((await send({ kind: "load_interrupted", ...tablet })).body.accepted).toBe(1);
+    expect((await send({ kind: "webgl_context_lost", ...tablet })).body.accepted).toBe(1);
+    // Anything identifying or free-form is still refused.
+    expect((await send({ kind: "load_failed", gpu: "Mali-G78 MC14 serial 1234" })).status).toBe(400);
+    expect((await send({ kind: "load_failed", ua: "Mozilla/5.0" })).status).toBe(400);
+    const admin = await makeAdmin();
+    const h = await admin.client.get<{ faultDevices: { kind: string; gpu: string; touch: boolean; quality: string; mp: number; count: number }[] }>("/api/admin/health");
+    expect(h.body.faultDevices).toEqual(expect.arrayContaining([expect.objectContaining({ kind: "load_interrupted", gpu: "mali", touch: true, quality: "high", mp: 4.1 })]));
+  });
+
   it("rate-limits a flood of event batches", async () => {
     const p = await newPlayer(srv.url);
     let limited = false;

@@ -23,6 +23,7 @@ import {
 } from "@phlife/shared";
 import type { NetStatus, RealtimeClient as RC } from "@/game/net";
 import type { JourneyState, PlacementState, WorldStage } from "@/game/three/WorldView";
+import { deviceDiag, previousDeviceDiag } from "@/game/three/quality";
 import { api, onServerWaking, type SharePreview } from "@/lib/api";
 import { trackUi } from "@/lib/analytics";
 import { beginWorldLoad, endWorldLoad } from "@/lib/loadGuard";
@@ -239,7 +240,7 @@ export function GameShell() {
     const unfinished = beginWorldLoad();
     if (unfinished > 0) {
       setLighter(true);
-      trackUi("client.error", { kind: "load_interrupted" });
+      trackUi("client.error", { kind: "load_interrupted", ...previousDeviceDiag() });
     }
     (async () => {
       try {
@@ -375,7 +376,7 @@ export function GameShell() {
         if (cancelled) return;
         console.error(err);
         const st = stageRef.current;
-        trackUi("client.error", { kind: "load_failed", ...(st && st !== "ready" ? { stage: st } : {}) });
+        trackUi("client.error", { kind: "load_failed", ...(st && st !== "ready" ? { stage: st } : {}), ...deviceDiag() });
         setLoadError(
           st === "models"
             ? "The city's 3D models didn't download. Check your connection, then try again."
@@ -531,7 +532,7 @@ export function GameShell() {
     const t2 = setTimeout(() => {
       setTimedOut(true);
       const st = stageRef.current;
-      trackUi("client.error", { kind: "load_timeout", stage: st === "ready" || !st ? "connecting" : st });
+      trackUi("client.error", { kind: "load_timeout", stage: st === "ready" || !st ? "connecting" : st, ...deviceDiag() });
     }, 180_000);
     return () => {
       clearTimeout(t);

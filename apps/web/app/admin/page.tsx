@@ -539,6 +539,7 @@ interface HealthData {
   apiErrors: number;
   errorCodes: { code: string; count: number }[];
   clientFaults: { kind: string; count: number }[];
+  faultDevices?: { kind: string; quality: string | null; gpu: string | null; touch: boolean; mp: number | null; count: number }[];
   rides: { cancelled: number; stuck: number };
   flights: { missed: number; cancelled: number };
 }
@@ -559,6 +560,18 @@ function Health({ d }: { d: HealthData }) {
         </Card>
         <Card title="Client-reported faults" source="client">
           <Table rows={d.clientFaults} empty="No rendering or script faults reported in this range." cols={[{ h: "Kind", v: (r) => <code>{r.kind}</code> }, { h: "Count", v: (r) => num(r.count), num: true }]} />
+          {(d.faultDevices?.length ?? 0) > 0 && (
+            <Table
+              rows={d.faultDevices!}
+              empty=""
+              cols={[
+                { h: "Fault", v: (r) => <code>{r.kind}</code> },
+                { h: "Device", v: (r) => `${r.gpu ?? "?"} · ${r.touch ? "touch" : "mouse"} · ${r.quality ?? "?"}` },
+                { h: "Canvas MP", v: (r) => (r.mp === null ? "–" : r.mp.toFixed(1)), num: true },
+                { h: "Count", v: (r) => num(r.count), num: true },
+              ]}
+            />
+          )}
         </Card>
         <Card title="Server error codes" source="server">
           <Table rows={d.errorCodes} empty="No server errors in this range." cols={[{ h: "Code", v: (r) => <code>{r.code}</code> }, { h: "Count", v: (r) => num(r.count), num: true }]} />

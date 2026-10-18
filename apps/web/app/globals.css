@@ -225,6 +225,8 @@ kbd { font: 700 11px/1 var(--font); background: rgba(255,255,255,0.16); border-r
 .auth-loading { display: grid; justify-items: center; gap: 4px; padding: 28px 0; color: var(--ink-500); }
 .auth-loading .spinner { border-color: var(--line); border-top-color: var(--accent); }
 .auth-switch { margin: 14px 0 0; text-align: center; font-size: 13.5px; color: var(--ink-500); }
+.auth-legal { margin: 2px 0 12px; font-size: 13px; line-height: 1.5; color: var(--ink-500); }
+.auth-legal a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .link-btn { background: none; border: 0; padding: 2px 2px; color: var(--accent-strong); font: inherit; font-weight: 700; cursor: pointer; border-radius: 6px; }
 .link-btn.small { font-size: 12.5px; }
 .link-btn:active { opacity: 0.7; }
@@ -739,17 +741,24 @@ button, [role="button"], .chip { touch-action: manipulation; -webkit-user-select
   .app-tile:hover .app-ic { transform: translateY(-1px); }
   .app-tile:active .app-ic { transform: scale(0.92); }
 }
-@media (max-width: 520px) {
-  .phone-overlay { padding: 0; place-items: stretch; background: transparent; }
-  .phone { width: 100vw; height: 100dvh; aspect-ratio: auto; border-radius: 0; padding: 0; box-shadow: none; animation-name: phone-in-sheet; }
-  .phone-screen { border-radius: 0; }
-  .phone-island { display: none; }
-  .phone-status { height: calc(36px + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); padding-left: 22px; padding-right: 20px; }
-  .phone-home { padding-top: calc(44px + env(safe-area-inset-top)); padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
-  .phone-app { padding-top: calc(36px + env(safe-area-inset-top)); }
-  .phone-dock { bottom: calc(26px + env(safe-area-inset-bottom)); }
-  .phone-home-bar { bottom: calc(6px + env(safe-area-inset-bottom)); }
-  .phone-app-body { padding-bottom: calc(34px + env(safe-area-inset-bottom)); }
+/* The phone floats over the city on every screen: never a full-screen page. Close sits outside the handset. */
+.phone-close { position: absolute; top: 0; right: -60px; display: grid; justify-items: center; gap: 2px; width: 48px; min-height: 48px; padding: 6px 0 4px; border: 0; border-radius: 16px; background: rgba(12, 16, 24, 0.78); color: #fff; font-size: 11px; font-weight: 700; cursor: pointer; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16); }
+.phone-close:active { transform: scale(0.95); }
+.phone-close:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+@media (max-width: 520px), (max-height: 560px) {
+  /* ~82% of the width and ~74% of the height on a phone held upright, centred between the HUD and the controls. */
+  .phone-overlay { padding: calc(env(safe-area-inset-top) + 64px) 12px calc(env(safe-area-inset-bottom) + 20px); background: rgba(8, 12, 20, 0.24); }
+  .phone { --bezel: 5px; width: min(82vw, 360px, calc(74dvh * 0.62)); height: min(74dvh, 680px); border-radius: 38px; }
+  .phone-screen { border-radius: 33px; }
+  .phone-island { top: 8px; width: 72px; height: 20px; margin-left: -36px; }
+  .phone-close { top: -54px; right: 0; grid-auto-flow: column; width: auto; min-height: 44px; padding: 0 14px 0 10px; gap: 4px; font-size: 13px; border-radius: 999px; }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  /* A phone on its side: the handset is height-limited, with Close beside it so the city stays visible. */
+  .phone-overlay { padding: max(8px, env(safe-area-inset-top)) 72px max(8px, env(safe-area-inset-bottom)); }
+  .phone { height: calc(100dvh - 16px); width: min(300px, calc(100vw - 160px)); min-width: 0; }
+  .phone-greeting b { font-size: 21px; }
+  .phone-close { top: 0; right: -60px; grid-auto-flow: row; width: 48px; padding: 6px 0 4px; font-size: 11px; border-radius: 16px; }
 }
 @keyframes phone-in-sheet { from { transform: translateY(24px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
@@ -1278,7 +1287,10 @@ textarea.input { font: inherit; padding: 10px 12px; border-radius: 12px; border:
 .legal h1 { font-size: 28px; letter-spacing: -0.02em; margin: 8px 0 4px; }
 .legal h2 { font-size: 18px; margin: 28px 0 6px; }
 .legal nav { display: flex; gap: 14px; flex-wrap: wrap; font-size: 14px; }
-.legal .draft { padding: 12px 14px; border-radius: 12px; background: var(--amber-soft); color: var(--ink-800); font-size: 14px; }
+.diag { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 15px; }
+.diag th, .diag td { text-align: left; vertical-align: top; padding: 8px 10px 8px 0; border-bottom: 1px solid var(--line); }
+.diag th { width: 42%; font-weight: 650; color: var(--ink-500); }
+.diag td { overflow-wrap: anywhere; }
 .adm-note { margin: 0 0 10px; padding: 10px 12px; border-radius: 10px; background: #fbefd6; color: #6b4105; font-size: 13.5px; }
 .adm-reports { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .adm-reports li { padding: 12px; border-radius: 12px; box-shadow: inset 0 0 0 1px #e4dccf; display: grid; gap: 4px; }
@@ -1582,13 +1594,68 @@ textarea.input { font: inherit; padding: 10px 12px; border-radius: 12px; border:
 @media (hover: hover) and (pointer: fine) { .w-nav nav a:hover { text-decoration: underline; text-underline-offset: 4px; } }
 .welcome a:focus-visible, .welcome button:focus-visible, .welcome input:focus-visible { outline: 3px solid var(--city-creek); outline-offset: 2px; }
 
-/* Hero: the copy and the account on the bare ground; a giant gable (the city's roofline) holds the street. */
-.w-hero { position: relative; min-height: calc(100svh - 80px); display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 6fr); align-items: center; padding: 0 0 48px var(--w-margin); overflow: hidden; }
-.w-hero-copy { position: relative; z-index: 2; max-width: 600px; padding: 24px 0; }
-.w-hero h1 { font-size: var(--w-display); line-height: 0.92; max-width: 15ch; }
-.w-lead { margin: 22px 0 10px; max-width: 30em; font-size: var(--w-lead); line-height: 1.4; }
-.w-clock { margin: 0 0 26px; font-size: var(--w-small); font-weight: 600; color: var(--city-ink-2); }
-.w-account { max-width: 460px; padding: 22px 22px 18px; border-radius: 20px; background: #e6e0d4; scroll-margin: 96px; }
+/* Hero: the live city fills the first screen. The copy is painted on a plaster sign at the bottom-left and the
+   account sits on a cream board at the right (below the city on phones); both are solid, so text never depends on
+   what the camera happens to show behind it. */
+.welcome .w-nav { position: absolute; z-index: 6; top: 0; left: 0; right: 0; pointer-events: none; }
+.welcome .w-nav > * { pointer-events: auto; }
+.w-mark { padding: 8px 12px 9px; background: var(--city-plaster); border-radius: 12px; }
+.welcome .w-nav nav { padding: 4px 4px 4px 18px; border-radius: 999px; background: var(--city-plaster); }
+.w-city { position: relative; min-height: max(100svh, 640px); display: grid; grid-template-columns: minmax(0, 1fr) min(440px, 36vw); grid-template-rows: 1fr auto; gap: 24px; padding: 96px var(--w-margin) 32px; isolation: isolate; }
+.live-city { position: absolute; inset: 0; z-index: -1; overflow: hidden; background: var(--city-sky); }
+.live-city-poster, .live-city-host { position: absolute; inset: 0; width: 100%; height: 100%; }
+.live-city-poster { object-fit: cover; object-position: 40% 60%; }
+.live-city-host { opacity: 0; transition: opacity 600ms ease; }
+.live-city.ready .live-city-host { opacity: 1; }
+.live-city-host canvas { display: block; }
+.live-city-place { position: absolute; left: 0; top: 0; z-index: 1; pointer-events: none; will-change: transform; }
+.live-city-place > span { display: block; transform: translate(-50%, -100%); padding: 4px 9px 5px; border-radius: 8px; background: var(--city-ink); color: var(--city-cream); font-size: 13px; font-weight: 700; white-space: nowrap; }
+.live-city-tools { position: absolute; z-index: 2; right: var(--w-margin); top: 96px; display: grid; gap: 6px; }
+.live-city-tools button { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 12px; background: var(--city-plaster); color: var(--city-ink); cursor: pointer; }
+.live-city-tools button:active { transform: scale(0.94); }
+.live-city-hint, .live-city-status { position: absolute; z-index: 2; left: var(--w-margin); top: 104px; margin: 0; padding: 7px 14px; border-radius: 999px; background: rgba(28, 22, 18, 0.82); color: var(--city-cream); font-size: 13px; font-weight: 600; white-space: nowrap; pointer-events: none; }
+.w-city-copy { grid-column: 1; grid-row: 2; align-self: end; justify-self: start; max-width: 540px; padding: 22px 24px 18px; border-radius: 20px; background: var(--city-plaster); }
+.w-city h1 { font-size: clamp(36px, 1rem + 2.8vw, 58px); line-height: 0.94; max-width: 14ch; }
+.w-lead { margin: 12px 0 14px; max-width: 32em; font-size: 17px; line-height: 1.45; }
+.w-city-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.w-clock { margin: 0; font-size: var(--w-small); font-weight: 600; color: var(--city-ink-2); }
+.w-online { color: var(--city-creek); font-weight: 700; }
+.w-daynight { display: inline-flex; padding: 3px; border-radius: 999px; background: rgba(28, 22, 18, 0.08); }
+.w-daynight button { min-height: 38px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; color: var(--city-ink); font: 700 14px/1 var(--font); cursor: pointer; transition: background-color 180ms ease, color 180ms ease; }
+.w-daynight button[aria-checked="true"] { background: var(--city-ink); color: var(--city-cream); }
+.w-account { grid-column: 2; grid-row: 1 / span 2; align-self: center; width: 100%; max-height: calc(100svh - 128px); overflow-y: auto; padding: 22px 22px 18px; border-radius: 20px; background: var(--city-cream); scroll-margin: 96px; }
+@media (max-width: 899px) {
+  /* Phones and small tablets: the city takes the first two thirds of the screen; the title board overlaps its
+     bottom edge and the account board follows, so the city is never covered by text. */
+  .w-city { min-height: 0; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; gap: 0; padding: 0; }
+  .live-city { position: relative; inset: auto; z-index: 0; grid-row: 1; grid-column: 1; height: max(64svh, 380px); }
+  .w-city-copy { grid-row: 2; grid-column: 1; align-self: start; justify-self: stretch; max-width: none; margin: -44px 12px 0; padding: 14px 16px 12px; z-index: 1; position: relative; }
+  .w-city h1 { font-size: clamp(30px, 8vw, 50px); }
+  .w-lead { display: none; }
+  .w-city-meta { margin-top: 10px; gap: 8px 12px; }
+  .w-daynight button { min-height: 36px; padding: 0 14px; }
+  .w-account { grid-row: 3; grid-column: 1; max-height: none; overflow: visible; margin: 12px 0 0; border-radius: 22px 22px 0 0; padding: 22px var(--w-margin) 28px; position: relative; z-index: 2; }
+  .live-city-tools { top: 76px; right: 12px; }
+  .live-city-tools button:nth-child(n + 3) { display: none; } /* turn with two fingers on touch */
+  .live-city-hint, .live-city-status { top: auto; bottom: 56px; }
+  .welcome .w-nav nav { padding: 0; background: none; }
+}
+@media (max-width: 899px) and (orientation: landscape) and (max-height: 520px) {
+  .live-city { height: 100svh; }
+}
+@media (min-width: 600px) and (max-width: 899px) {
+  .w-account > * { max-width: 520px; margin-left: auto; margin-right: auto; }
+  .w-city-copy { justify-self: start; max-width: 560px; }
+}
+.live-city-hint .for-touch { display: none; }
+@media (pointer: coarse) { .live-city-hint .for-touch { display: inline; } .live-city-hint .for-mouse { display: none; } }
+@media (max-width: 899px) and (orientation: landscape) and (max-height: 520px) {
+  .live-city { height: 100svh; }
+  .w-city-copy { max-width: 60%; }
+}
+@media (min-width: 600px) and (max-width: 899px) {
+  .w-account > * { max-width: 520px; margin-left: auto; margin-right: auto; }
+}
 .welcome .btn.warm, .welcome .btn { box-shadow: none; }
 .welcome .hint, .welcome .pw-checks, .welcome .entry-foot { font-size: 14px; color: var(--city-ink-2); }
 .welcome .link-btn { color: var(--city-creek); }
@@ -1604,27 +1671,6 @@ textarea.input { font: inherit; padding: 10px 12px; border-radius: 12px; border:
 .w-wait { display: grid; justify-items: center; gap: 6px; padding: 28px 0; text-align: center; color: var(--city-ink-2); }
 .w-wait .spinner { border-color: rgba(28, 22, 18, 0.15); border-top-color: var(--city-creek); }
 .w-wait small { max-width: 30ch; font-size: 14px; }
-.w-hero-shape { position: absolute; z-index: 1; top: 50%; left: 48%; width: max(120vh, 760px); height: max(120vh, 760px); margin: 0; transform: translateY(-50%); }
-/* The gable: a pitched roof over a wall, the silhouette of New Creek's compounds, filled with rust and a real render. */
-.w-gable { position: absolute; inset: 0; background: var(--city-rust); clip-path: polygon(50% 0%, 100% 34%, 100% 100%, 0% 100%, 0% 34%); overflow: hidden; }
-.w-gable img { position: absolute; inset: 8% 0 0 0; width: 100%; height: 92%; object-fit: cover; object-position: 30% 40%; clip-path: polygon(50% 0%, 100% 28%, 100% 100%, 0% 100%, 0% 28%); }
-.w-hero-shape figcaption { position: absolute; left: 6%; bottom: calc(10vh + 20px); padding: 6px 10px; background: var(--city-ink); color: var(--city-cream); font-size: var(--w-small); font-weight: 600; }
-
-/* Showcase: one working control, blown up; it swaps the field and the picture. */
-.w-show { position: relative; min-height: 92svh; padding: clamp(48px, 9vh, 96px) var(--w-margin); overflow: hidden; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); grid-template-rows: auto 1fr; gap: 32px 40px; transition: background-color 500ms ease, color 500ms ease; }
-.w-show.day { background: var(--city-butter); color: var(--city-ink); }
-.w-show.night { background: var(--city-creek-deep); color: #fff; }
-.w-show-copy h2 { font-size: var(--w-head); line-height: 0.98; }
-.w-show-copy p { margin: 16px 0 0; max-width: 32em; }
-.w-switch { grid-column: 1; align-self: end; display: inline-flex; justify-self: start; max-width: 100%; padding: 0.12em; border-radius: 999px; font: 800 clamp(40px, 5.2vw, 92px)/1 var(--font-display); letter-spacing: -0.04em; background: rgba(0, 0, 0, 0.12); }
-.w-switch button { border: 0; border-radius: 999px; padding: 0.12em 0.42em 0.16em; background: transparent; color: inherit; font: inherit; letter-spacing: inherit; cursor: pointer; transition: background-color 220ms ease, color 220ms ease, transform 160ms var(--ease-out); }
-.w-switch button[aria-checked="true"] { background: currentColor; }
-.w-show.day .w-switch button[aria-checked="true"] { background: var(--city-ink); color: var(--city-butter); }
-.w-show.night .w-switch button[aria-checked="true"] { background: #fff; color: var(--city-creek-deep); }
-.w-switch button:active { transform: scale(0.97); }
-.w-show-picture { grid-column: 2; grid-row: 1 / span 2; align-self: center; margin: 0; }
-.w-show-picture img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; }
-.w-show-picture figcaption { margin-top: 10px; font-size: var(--w-small); font-weight: 600; }
 
 /* First week: four fields, the same bank card a little further along in each. */
 .w-week { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -1669,37 +1715,19 @@ textarea.input { font: inherit; padding: 10px 12px; border-radius: 12px; border:
 .w-foot-legal p { margin: 0; max-width: 70ch; }
 .w-foot-legal a { color: #fff; white-space: nowrap; }
 
-/* Motion: the hero picture opens like a shutter; each section's parts rise in once. */
+/* Motion: each section's parts rise in once. The shutter and settle are used by the loading screen's gable. */
 @keyframes w-shutter { from { clip-path: inset(0 0 0 100%); } to { clip-path: inset(0 0 0 0); } }
 @keyframes w-settle { from { transform: scale(1.12); } to { transform: scale(1); } }
-.w-hero-shape { animation: w-shutter 1100ms var(--ease-out) both; }
-.w-gable img { animation: w-settle 1400ms var(--ease-out) both; }
 .reveal-on [data-reveal] { opacity: 0; transform: translateY(24px); transition: opacity 600ms var(--ease-out), transform 600ms var(--ease-out); }
 .reveal-on [data-reveal].in { opacity: 1; transform: none; }
-.reveal-on .w-hero [data-reveal]:nth-child(2) { transition-delay: 70ms; }
-.reveal-on .w-hero [data-reveal]:nth-child(3) { transition-delay: 140ms; }
-.reveal-on .w-hero [data-reveal]:nth-child(4) { transition-delay: 210ms; }
 .reveal-on .w-week [data-reveal]:nth-child(2) { transition-delay: 80ms; }
 .reveal-on .w-week [data-reveal]:nth-child(3) { transition-delay: 160ms; }
 .reveal-on .w-week [data-reveal]:nth-child(4) { transition-delay: 240ms; }
 @media (prefers-reduced-motion: reduce) {
-  .w-hero-shape, .w-gable img { animation: none; }
-  .w-show, .w-switch button, .w-card { transition: none; }
+  .live-city-host, .w-daynight button, .w-card { transition: none; }
 }
 
-@media (min-width: 600px) and (max-width: 899px) {
-  .w-hero { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); padding-right: 0; min-height: 0; align-items: start; }
-  .w-hero-copy { padding-top: 8px; }
-  .w-hero h1 { font-size: clamp(40px, 7.4vw, 60px); }
-  .w-lead { font-size: 20px; }
-  .w-hero-shape { position: relative; top: 0; left: 0; width: 100%; height: 620px; transform: none; margin: 0; }
-  .w-gable { right: -28%; left: 0; }
-  .w-hero-shape figcaption { left: 12px; bottom: 16px; }
-}
 @media (max-width: 899px) {
-  .w-show { grid-template-columns: minmax(0, 1fr); min-height: 0; }
-  .w-show-picture { grid-column: 1; grid-row: auto; }
-  .w-switch { grid-column: 1; font-size: clamp(40px, 13vw, 72px); }
   .w-week { grid-template-columns: minmax(0, 1fr); }
   .w-field { min-height: 64svh; grid-template-rows: auto auto 1fr; gap: 24px; padding: 28px 20px; }
   .w-field .w-clause { grid-row: 2; max-width: none; }
@@ -1710,28 +1738,7 @@ textarea.input { font: inherit; padding: 10px 12px; border-radius: 12px; border:
   .w-foot-row { grid-template-columns: minmax(0, 1fr); }
   .w-foot-legal { flex-direction: column; align-items: start; }
   .w-nav nav a { display: none; }
-}
-@media (max-width: 599px) {
-  .w-hero { grid-template-columns: minmax(0, 1fr); padding: 0 var(--w-margin) 0; min-height: 0; }
-  .w-hero-copy { padding: 8px 0 0; }
-  .w-hero h1 { font-size: clamp(38px, 10.5vw, 72px); }
-  .w-lead { font-size: 20px; }
-  .w-account { max-width: none; }
-  .w-hero-shape { position: relative; top: auto; left: 50%; width: 130vw; height: 92vw; margin-top: 40px; transform: translateX(-50%); }
-  .w-hero-shape figcaption { bottom: 14px; left: calc(15vw + 16px); }
-  .w-show { grid-template-columns: minmax(0, 1fr); min-height: 0; }
-  .w-show-picture { grid-column: 1; grid-row: auto; }
-  .w-switch { grid-column: 1; font-size: clamp(40px, 13vw, 72px); }
-  .w-week { grid-template-columns: minmax(0, 1fr); }
-  .w-field { min-height: 64svh; grid-template-rows: auto auto 1fr; gap: 24px; padding: 28px 20px; }
-  .w-field .w-clause { grid-row: 2; max-width: none; }
-  .w-field .w-card { grid-row: 3; justify-self: start; align-self: start; margin-top: 0; }
-  .w-field h2 { position: static; grid-row: 1; }
-  .w-place-list { grid-template-columns: minmax(0, 1fr); }
-  .w-place-list li:nth-child(even) { margin-top: 0; }
-  .w-foot-row { grid-template-columns: minmax(0, 1fr); }
-  .w-foot-legal { flex-direction: column; align-items: start; }
-  .w-nav nav a { display: none; }
+  .welcome .w-nav { padding: 12px; }
 }
 
 /* ---------- In-game interfaces: the same identity, set for use at a glance ---------- */

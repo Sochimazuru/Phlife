@@ -54,7 +54,7 @@ import { trackUi } from "@/lib/analytics";
 import { buildCity, type CityHandle, type PlayerAd } from "./city";
 import { mToPx, pxToM } from "./coords";
 import { GROUND_PPM, buildGround } from "./ground";
-import { lighterQuality, recommendedQuality, type Quality } from "./quality";
+import { deviceDiag, gpuFamily, lighterQuality, recommendedQuality, renderPixelRatio, setDeviceDiag, type Quality } from "./quality";
 import { buildInterior, type InteriorHandle } from "./interior";
 import { buildRoads } from "./roads";
 import { buildStructures, flyoverHeight, type StructuresHandle } from "./structures";
@@ -118,6 +118,9 @@ export interface WorldBridge {
   /** The previous attempt to open the world never finished (the tab may have crashed): start one tier lower
    *  unless the player chose a tier themselves. */
   lighter?: boolean;
+  /** The logged-out city view on the welcome page: no player, a free overview camera, lighter scene,
+   *  wheel zoom only with Ctrl/⌘ (or a trackpad pinch) so the page still scrolls. */
+  preview?: boolean;
 }
 
 /** Startup stages, in order. Each one is real work (no timers). */
@@ -271,10 +274,14 @@ export class WorldView {
     {
       const gl = this.renderer.getContext();
       const info = gl.getExtension("WEBGL_debug_renderer_info");
-      this.softwareGL = /swiftshader|llvmpipe|software/i.test(info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : "");
+      const name = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : String(gl.getParameter(gl.RENDERER));
+      this.softwareGL = /swiftshader|llvmpipe|software/i.test(name);
+      setDeviceDiag({ gpu: gpuFamily(name), maxTex: Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)) || undefined, touch: matchMedia("(pointer: coarse)").matches ? 1 : 0 });
     }
     if (!this.qualityPinned) this.quality = recommendedQuality(this.softwareGL);
     if (!this.qualityPinned && this.bridge.lighter) this.quality = lighterQuality(this.quality);
+    // The welcome-page city never asks for more than Medium: it's a view, not the game.
+    if (!this.qualityPinned && this.bridge.preview && this.quality === "high") this.quality = "medium";
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     // Shadows come from static geometry only (people and vehicles use blob shadows), so the shadow map is
@@ -283,7 +290,8 @@ export class WorldView {
     canvas.addEventListener("webglcontextlost", this.onContextLost);
 
     this.rig = new CameraRig(canvas, CITY_LIMITS);
-    this.rig.mode = this.bridge.cameraMode ?? "follow";
+    this.rig.mode = this.bridge.preview ? "free" : (this.bridge.cameraMode ?? "follow");
+    this.rig.wheelNeedsModifier = !!this.bridge.preview;
     this.rig.occlusion = (ax, ay, az, bx, by, bz) => this.occlusion(ax, ay, az, bx, by, bz);
     this.rig.onTap = (e) => this.onTap(e.x, e.y);
 
@@ -324,9 +332,10 @@ export class WorldView {
     this.airport = buildAirport(this.lib);
     this.structures = buildStructures(this.lib);
     const low = this.quality === "low";
-    this.traffic = buildTraffic(this.lib, low ? 8 : 14);
+    const preview = !!this.bridge.preview;
+    this.traffic = buildTraffic(this.lib, low || preview ? 8 : 14);
     // Fewer pedestrians than with the old mannequins: each is now a full human body with fitted clothes.
-    this.ambient = buildAmbient(this.lib, low ? 8 : this.quality === "medium" ? 12 : 18);
+    this.ambient = buildAmbient(this.lib, preview ? 6 : low ? 8 : this.quality === "medium" ? 12 : 18);
     this.outdoor = [ground, roads, this.water.group, this.city.group, this.airport.group, this.structures.group, this.traffic.group, this.ambient.group];
     if (params.get("debug") === "routes") {
       const { buildDebugRoutes } = await import("./debugRoutes");
@@ -463,12 +472,20 @@ export class WorldView {
     this.renderer?.setAnimationLoop(null);
   }
 
-  /** Quality tiers. high: DPR ≤ 2, 2048 shadows. medium: DPR ≤ 1.25, 1024 shadows. low: 80% of DPR 1,
+  /** Stop drawing while the view is off screen (welcome page scrolled past it); resume when it's back. */
+  setPaused(p: boolean) {
+    this.paused = p;
+    if (p) this.stop();
+    else if (!document.hidden) this.start();
+  }
+  private paused = false;
+
+  /** Quality tiers. high: DPR ≤ 2 within 4.2 MP, 2048 shadows. medium: DPR ≤ 1.25 within 1.6 MP, 1024 shadows.
+   *  low: 80% of DPR 1 within 0.75 MP,
    *  no real-time shadows, fewer ambient people and cars. */
   private applyQuality() {
-    const dpr = window.devicePixelRatio || 1;
     const q = this.quality;
-    this.renderer.setPixelRatio(q === "high" ? Math.min(dpr, 2) : q === "medium" ? Math.min(dpr, 1.25) : Math.min(dpr, 1) * 0.8);
+    this.applyPixelRatio();
     const shadows = q !== "low";
     const changed = this.renderer.shadowMap.enabled !== shadows;
     this.renderer.shadowMap.enabled = shadows;
@@ -494,10 +511,21 @@ export class WorldView {
       });
   }
 
+  /** Density for the tier, kept within its pixel budget for the current canvas size (see renderPixelRatio). */
+  private applyPixelRatio() {
+    const w = this.host.clientWidth || window.innerWidth;
+    const h = this.host.clientHeight || window.innerHeight;
+    const r = renderPixelRatio(this.quality, window.devicePixelRatio || 1, w, h);
+    if (Math.abs(this.renderer.getPixelRatio() - r) > 0.01) this.renderer.setPixelRatio(r);
+    setDeviceDiag({ quality: this.quality, dpr: Math.round(r * 100) / 100, mp: Math.round(w * h * r * r / 1e4) / 100 });
+  }
+
   private onResize = () => {
     const w = this.host.clientWidth;
     const h = this.host.clientHeight;
     if (!w || !h) return;
+    // An orientation change or a resized window can change the budgeted density; the scene itself is kept.
+    this.applyPixelRatio();
     this.renderer.setSize(w, h, false);
     this.rig.resize(w, h);
     this.cruise?.resize(w, h);
@@ -505,13 +533,13 @@ export class WorldView {
 
   private onVisibility = () => {
     if (document.hidden) this.stop();
-    else this.start();
+    else if (!this.paused) this.start();
   };
 
   private onContextLost = (e: Event) => {
     e.preventDefault();
     console.warn("[phlife] WebGL context lost");
-    trackUi("client.error", { kind: "webgl_context_lost" });
+    trackUi("client.error", { kind: "webgl_context_lost", ...deviceDiag() });
     this.stop();
     this.bridge.onGraphicsLost?.();
   };
@@ -663,6 +691,10 @@ export class WorldView {
   /** Settings → Camera: follow the player (eases back after you look around) or stay where you leave it. */
   setCameraMode(mode: "follow" | "free") {
     if (this.rig) this.rig.mode = mode;
+  }
+  /** Re-light the city now (after the clock the bridge reports was changed, e.g. the welcome page's Day/Night). */
+  refreshLighting() {
+    if (this.renderer) this.updateNight(true);
   }
   /** Debug/visual tests: point the camera somewhere (metres). */
   debugLook(x: number, z: number, dist?: number, yawDeg?: number) {

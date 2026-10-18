@@ -1,6 +1,6 @@
 # Feature Status
 
-> World, settings & travel pass (17 Oct 2026). States: ✅ implemented and tested end to end ·
+> World, settings & travel pass (17 Oct 2026); welcome city, floating phone and tablet graphics (18 Oct 2026). States: ✅ implemented and tested end to end ·
 > 🟨 implemented, not fully tested · 🟧 partial · ⏳ under construction / coming soon · ⛔ blocked.
 > "E2E" = checked in real Chrome (Intel HD 615) with scripted interactions; "A" = server tests; "U" = unit tests.
 >
@@ -13,7 +13,9 @@
 > | Accessories one per slot (glasses, sunglasses, cap, studs, hoops, chain, watch); no cap over full hair | ✅ | Renders; U + A |
 > | Appearance persists (refresh, sign-in, reconnect) and other players see it | ✅ | A; staging two-player check before/after reconnect |
 > | Creator: body → hair → clothes → extras with real-render thumbnails, framed stage, draft survives refresh, questions resumable, back to the look | ✅ | E2E at 1440 / 768 / 390 on staging |
-> | Welcome page redesign (Taste Skill v2) | ✅ | Inspector 0 FAIL 0 WARN at 1440 / 768 / 390, three critique rounds |
+> | Welcome page: the live 3D city (WorldView preview mode: no player, no connection, ≤ Medium, 6 pedestrians, 8 vehicles) with drag / pinch / Ctrl+wheel / two-finger turn, zoom and turn buttons, public place labels, Day/Night relighting, real online count; in-game render underneath as the fallback (no WebGL, Save-Data, < 2 GB, init failure, context loss); stops drawing off screen | ✅ | E2E on real GPU at 390 / 430 / 768 / 1024 / 1440: ready in ~12 s, drag and zoom change the view, no horizontal scroll |
+> | Phone floats over the world on every screen (≈82% × 74% upright phone; side-on phone height-limited); Close outside the handset; camera unchanged after closing (follow recentre clock held while a panel has the input) | ✅ | E2E 390 / 768 / 1440 + rotation: camera identical before/after, inner scroll only |
+> | Tablet graphics: touch-first devices start on Medium; every tier has a pixel budget (High 4.2 MP, Medium 1.6, Low 0.75), re-applied on rotation; graphics faults report tier, GPU family, density, canvas MP (the interrupted-load report carries the previous visit's values); /diagnostics shows what a device reports | 🟨 | U + A; emulated tablet canvas 1280×960 (was 2048×1536); **not yet run on the owner's tablet** |
 > | Settings app: Display (night mode Auto/On/Off, wallpaper, fullscreen), Gameplay (Low/Medium/High live, camera Follow/Stay put, life path), Sound (music, effects, ambience, volumes), Privacy & notifications, Security, Help, Support, Legal | ✅ | E2E 1440×900; persistence across reload (local + account); A (settings API) |
 > | Night mode across HUD, phone, every phone app, map UI; map view turns night/day with the theme; world lighting unchanged | ✅ | E2E: theme attribute, 23 apps × light/dark × 5 sizes, map screenshots |
 > | Graphics tiers applied live, never lowered silently (a one-time suggestion instead) | ✅ | E2E (debug overlay shows tier change) |

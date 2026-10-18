@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { BatteryFull, Book, Music, ShoppingBasket, Signal, Wifi } from "lucide-react";
+import { BatteryFull, Book, Music, ShoppingBasket, Signal, Wifi, X } from "lucide-react";
 import { adForSlot, PHONE_APPS, SKILLS, VENUES, isShowLive, skillLevel, type VenueKind } from "@phlife/shared";
 import { Panel, PhoneScreen } from "@/components/Panel";
 import { AppIcon, VenueIcon } from "@/components/icons";
@@ -55,7 +55,8 @@ export function Phone({
     return () => window.removeEventListener("keydown", onKey, true);
   }, [app, onHome, onClose]);
   useEffect(() => {
-    ref.current?.focus();
+    // preventScroll: focusing must never scroll the page (and with it the city) on a phone browser.
+    ref.current?.focus({ preventScroll: true });
   }, [app]);
   const tile = (a: (typeof PHONE_APPS)[number], dock = false) => (
     <button
@@ -126,6 +127,11 @@ export function Phone({
           )}
           <button className="phone-home-bar" onClick={app ? onHome : onClose} aria-label={app ? "Back to home screen" : "Put the phone away"} />
         </div>
+        {/* Outside the screen, so it's always in the same place whatever app is open. */}
+        <button type="button" className="phone-close" onClick={onClose} aria-label="Put the phone away">
+          <X size={20} aria-hidden="true" />
+          <span>Close</span>
+        </button>
       </div>
     </div>
   );

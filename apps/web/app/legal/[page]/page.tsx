@@ -1,5 +1,5 @@
-// Terms, privacy notice and game disclaimer. Product-specific drafts that describe what PHLife actually does
-// today; they are marked for legal review and make no regulatory-compliance claims.
+// Terms, privacy notice and game disclaimer: the current, owner-approved versions. They describe what PHLife
+// actually does today in plain language and make no regulatory-compliance or legal-certification claims.
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { SUPPORT_EMAIL } from "@phlife/shared";
@@ -66,9 +66,6 @@ export default async function LegalPage({ params }: { params: Promise<{ page: st
       </nav>
       <h1>{doc.title}</h1>
       <p className="hint">Last updated {doc.updated}</p>
-      <p className="draft" role="note">
-        Draft for legal review. This page describes how PHLife works today in plain language; it hasn&apos;t yet been reviewed by a lawyer and doesn&apos;t claim compliance with any particular regulation.
-      </p>
       {doc.sections.map((s) => (
         <section key={s.h}>
           <h2>{s.h}</h2>

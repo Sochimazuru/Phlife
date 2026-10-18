@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { MAP_H, MAP_W } from "@phlife/shared";
 import { GROUND_PPM } from "./three/ground";
 import { freeSourceAfterUpload } from "./three/palette";
-import { lighterQuality, recommendedQuality } from "./three/quality";
+import { PIXEL_BUDGET, gpuFamily, lighterQuality, recommendedQuality, renderPixelRatio } from "./three/quality";
 import { beginWorldLoad, endWorldLoad } from "../lib/loadGuard";
 import { ApiError, api, onServerWaking, retryableStatus } from "../lib/api";
 
@@ -35,6 +35,27 @@ describe("graphics tier for the device", () => {
     expect(recommendedQuality(false, { deviceMemory: 2 })).toBe("low");
     expect(recommendedQuality(false, { coarseSmall: true })).toBe("medium");
     expect(recommendedQuality(true, { deviceMemory: 8 })).toBe("low");
+  });
+  it("starts touch-first tablets on Medium like phones (iPads report no memory)", () => {
+    expect(recommendedQuality(false, { coarse: true })).toBe("medium");
+    expect(recommendedQuality(false, { coarse: true, deviceMemory: 8 })).toBe("medium");
+  });
+  it("keeps every tier's drawing buffer within its pixel budget on a large high-density screen", () => {
+    const tablet = { w: 1280, h: 800 };
+    for (const q of ["high", "medium", "low"] as const) {
+      const r = renderPixelRatio(q, 2, tablet.w, tablet.h);
+      expect(tablet.w * tablet.h * r * r).toBeLessThanOrEqual(PIXEL_BUDGET[q] * 1e6 + 1);
+    }
+    // A phone at Medium keeps its full 1.25 density: the budget only bites on big screens.
+    expect(renderPixelRatio("medium", 3, 390, 844)).toBe(1.25);
+    expect(renderPixelRatio("high", 1, 1440, 900)).toBe(1);
+  });
+  it("groups GPUs into coarse families", () => {
+    expect(gpuFamily("Apple GPU")).toBe("apple");
+    expect(gpuFamily("Adreno (TM) 650")).toBe("adreno");
+    expect(gpuFamily("ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)))")).toBe("software");
+    expect(gpuFamily("Mali-G78 MC14")).toBe("mali");
+    expect(gpuFamily("Something else")).toBe("other");
   });
   it("steps down one tier after an interrupted load", () => {
     expect(lighterQuality("high")).toBe("medium");

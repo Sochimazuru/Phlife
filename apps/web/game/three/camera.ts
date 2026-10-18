@@ -39,6 +39,8 @@ export class CameraRig {
   onTap: ((e: TapEvent) => void) | null = null;
   onUserMove: (() => void) | null = null;
   enabled = true;
+  /** Embedded in a scrolling page: a plain wheel scrolls the page; Ctrl/⌘ + wheel (or a trackpad pinch) zooms. */
+  wheelNeedsModifier = false;
 
   constructor(
     private readonly dom: HTMLElement,
@@ -198,6 +200,9 @@ export class CameraRig {
   }
 
   update(dt: number) {
+    // While a panel or the phone has the input, hold the "you looked around" clock: closing it must show the
+    // view you left, not one that drifted back to the player behind the phone.
+    if (!this.enabled && this.lastUserMove > 0) this.lastUserMove = performance.now();
     // Follow mode: a few seconds after you stop looking around, ease back to the player (never in map view).
     if (this.mode === "follow" && !this.following && this.pitchOverride === null && this.pointers.size === 0 && this.lastUserMove > 0 && performance.now() - this.lastUserMove > 2500) {
       this.following = true;
@@ -358,6 +363,7 @@ export class CameraRig {
 
   private onWheel = (e: WheelEvent) => {
     if (!this.enabled) return;
+    if (this.wheelNeedsModifier && !e.ctrlKey && !e.metaKey) return;
     e.preventDefault();
     const factor = Math.exp(e.deltaY * 0.0012);
     // Zoom towards the cursor when zooming in.

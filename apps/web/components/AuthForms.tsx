@@ -106,6 +106,17 @@ export function SignUpForm({ onDone, onSwitch }: { onDone: (me: Me) => void; onS
           {error}
         </p>
       )}
+      <p className="auth-legal">
+        By creating an account you agree to the{" "}
+        <a href="/legal/terms" target="_blank" rel="noopener">
+          Terms of use
+        </a>{" "}
+        and confirm you&apos;ve read the{" "}
+        <a href="/legal/privacy" target="_blank" rel="noopener">
+          Privacy notice
+        </a>
+        .
+      </p>
       <button className="btn warm block" type="submit" disabled={busy}>
         {busy ? "Creating your account…" : "Create account"}
       </button>
