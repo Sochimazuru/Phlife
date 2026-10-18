@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { openDb } from "../src/db/adapter";
 import { migrate } from "../src/db/migrate";
 import { buildUrl } from "../src/db/staging-url";
-import { hardenForSupabase, inspect, plan, probe, repoMigrations, stagingTarget, verifySchema } from "../src/db/staging";
+import { dbTarget, hardenForSupabase, inspect, plan, probe, repoMigrations, stagingTarget, verifySchema } from "../src/db/staging";
 
 const REF = "abcdefghijklmnopqrst";
 const POOLER = `postgresql://postgres.${REF}:s3cret@aws-0-eu-west-2.pooler.supabase.com:6543/postgres`;
@@ -46,6 +46,24 @@ describe("staging target identity", () => {
     expect(plan({ ...info, tables: [], tracked: [] }).pending).toEqual(repoMigrations());
     expect(plan({ ...info, tables: ["users"], tracked: [] }).problems[0]).toMatch(/without migration tracking/);
     expect(plan({ ...info, tables: ["schema_migrations"], tracked: ["999_future.sql"] }).problems[0]).toMatch(/doesn't know/);
+  });
+});
+
+describe("production target identity", () => {
+  const PROD = "zyxwvutsrqponmlkjihg";
+  const prodUrl = `postgresql://postgres.${PROD}:s3cret@aws-0-eu-central-1.pooler.supabase.com:5432/postgres`;
+  const prod = { PHLIFE_DB_TARGET: "production", PRODUCTION_SUPABASE_PROJECT_REF: PROD, STAGING_SUPABASE_PROJECT_REF: REF, DATABASE_URL: prodUrl };
+  it("accepts the named production project", () => {
+    expect(dbTarget(prod, "production")).toMatchObject({ kind: "supabase-pooler", ref: PROD });
+    expect(JSON.stringify(dbTarget(prod, "production"))).not.toContain("s3cret");
+  });
+  it("refuses the staging project, a staging file, a missing staging ref and local hosts", () => {
+    expect(() => dbTarget({ ...prod, DATABASE_URL: POOLER }, "production")).toThrow(/points at project/);
+    expect(() => dbTarget({ ...prod, PRODUCTION_SUPABASE_PROJECT_REF: REF, DATABASE_URL: POOLER }, "production")).toThrow(/STAGING project/);
+    expect(() => dbTarget({ ...prod, PHLIFE_DB_TARGET: "staging" }, "production")).toThrow(/PHLIFE_DB_TARGET=production/);
+    expect(() => dbTarget({ ...prod, STAGING_SUPABASE_PROJECT_REF: "" }, "production")).toThrow(/STAGING_SUPABASE_PROJECT_REF/);
+    expect(() => dbTarget({ ...prod, PHLIFE_STAGING_LOCAL_REHEARSAL: "yes", DATABASE_URL: "postgresql://u:p@localhost:5432/x" }, "production")).toThrow(/isn't a Supabase database/);
+    expect(() => dbTarget({ ...base, DATABASE_URL: prodUrl, PRODUCTION_SUPABASE_PROJECT_REF: PROD, STAGING_SUPABASE_PROJECT_REF: PROD }, "staging")).toThrow(/PRODUCTION/);
   });
 });
 

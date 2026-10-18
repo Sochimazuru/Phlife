@@ -22,6 +22,12 @@ if (cmd === "reset") {
   console.log(`[db] deleted ${dir}`);
 }
 
+// Demo accounts belong in local databases only: never seed a staging or production PostgreSQL.
+if (cmd === "seed" && (!config.databaseUrl.startsWith("pglite://") || config.appEnv === "production" || config.appEnv === "staging")) {
+  console.error("[db] seed only runs against a local PGlite database. Refusing: staging and production get no demo accounts.");
+  process.exit(1);
+}
+
 const db = await openDb(config.databaseUrl);
 try {
   const applied = await migrate(db);

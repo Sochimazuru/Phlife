@@ -15,7 +15,9 @@
     "admin": "tsx --env-file-if-exists=../../.env src/db/admin.ts",
     "db:transfer": "tsx src/db/transfer.ts",
     "db:staging": "tsx src/db/staging.ts",
-    "db:staging:set-url": "tsx src/db/staging-url.ts"
+    "db:staging:set-url": "tsx src/db/staging-url.ts",
+    "db:production": "tsx src/db/staging.ts --production",
+    "db:production:set-url": "tsx src/db/staging-url.ts --production"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.5.10",
