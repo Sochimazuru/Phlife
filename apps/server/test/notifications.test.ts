@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { NotificationDTO } from "@phlife/shared";
 import type { RunningServer } from "../src/server";
 import { bootServer, newPlayer } from "./helpers";
-import { joinAs } from "./ws";
+import { joinAs, sleep } from "./ws";
 
 let srv: RunningServer;
 beforeAll(async () => {
@@ -80,6 +80,47 @@ describe("notifications", () => {
     await b.client.get(`/api/dm/thread?with=${a.userId}`);
     inbox = (await b.client.get<Inbox>("/api/notifications")).body;
     expect(inbox.notifications.find((x) => x.kind === "dm")!.read).toBe(true);
+  });
+
+  it("a task paid while the worker is away is announced once, unread, with the ledger's amount", async () => {
+    const poster = await newPlayer(srv.url);
+    const worker = await joinAs(srv);
+    const t = (await poster.client.post<{ task: string }>("/api/tasks", { title: "Design a flyer", description: "A one-page flyer for a Saturday football match.", category: "design", reward: 2_000, days: 3 })).body.task;
+    await worker.client.post("/api/tasks/apply", { taskId: t, note: "I design flyers for my church." });
+    const mine = await poster.client.get<{ posted: { id: string; applications: { id: string }[] }[] }>("/api/tasks/mine");
+    await poster.client.post("/api/tasks/accept", { taskId: t, applicationId: mine.body.posted.find((x) => x.id === t)!.applications[0]!.id });
+    await worker.client.post("/api/tasks/submit", { taskId: t, submission: "Flyer done; posted in chat." });
+    // Approving twice (a retry) pays once and announces once.
+    await Promise.all([poster.client.post("/api/tasks/review", { taskId: t, decision: "approve" }), poster.client.post("/api/tasks/review", { taskId: t, decision: "approve" })]);
+    const live = await worker.conn.wait("notice", (m) => m.n.kind === "ledger.task.payout");
+    expect(live.n).toMatchObject({ category: "money", amount: 2_000, title: "Task payment", body: "Design a flyer", read: false, link: { app: "bank" } });
+    const inbox = (await worker.client.get<Inbox>("/api/notifications")).body;
+    expect(inbox.notifications.filter((x) => x.kind === "ledger.task.payout")).toHaveLength(1);
+    const [row] = await srv.db.query<{ delta: number }>("SELECT delta FROM ledger WHERE user_id = $1 AND kind = 'task.payout'", [worker.userId]);
+    expect(Number(row!.delta)).toBe(2_000);
+    // The poster's own escrow payment isn't announced to anyone.
+    expect((await poster.client.get<Inbox>("/api/notifications")).body.notifications.some((x) => x.kind.startsWith("ledger.task"))).toBe(false);
+    worker.conn.ws.close();
+  });
+
+  it("a rent payment leaves a read receipt (signed ledger amount) that neither raises the badge nor pops up", async () => {
+    const p = await joinAs(srv);
+    const before = (await p.client.get<Inbox>("/api/notifications")).body.unread;
+    expect((await p.client.post("/api/actions/pay_rent")).status).toBe(200);
+    const inbox = (await p.client.get<Inbox>("/api/notifications")).body;
+    const receipt = inbox.notifications.find((x) => x.kind === "ledger.rent.pay")!;
+    const [row] = await srv.db.query<{ delta: number }>("SELECT delta FROM ledger WHERE user_id = $1 AND kind = 'rent.pay' ORDER BY id DESC LIMIT 1", [p.userId]);
+    expect(receipt).toMatchObject({ category: "money", title: "Rent", read: true, amount: Number(row!.delta) });
+    expect(receipt.amount!).toBeLessThan(0);
+    expect(inbox.unread).toBe(before);
+    // A refused second payment (prepaid limit reached) leaves no receipt.
+    await p.client.post("/api/actions/pay_rent");
+    await p.client.post("/api/actions/pay_rent");
+    const rows = await srv.db.query<{ n: number }>("SELECT count(*)::int AS n FROM ledger WHERE user_id = $1 AND kind = 'rent.pay'", [p.userId]);
+    expect((await p.client.get<Inbox>("/api/notifications")).body.notifications.filter((x) => x.kind === "ledger.rent.pay")).toHaveLength(Number(rows[0]!.n));
+    await sleep(300);
+    expect(p.conn.messages.some((m) => m.t === "notice" && m.n.kind === "ledger.rent.pay")).toBe(false);
+    p.conn.ws.close();
   });
 
   it("a paid shift is recorded with its pay; mark-all-read clears the count", async () => {

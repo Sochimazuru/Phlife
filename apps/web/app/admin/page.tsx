@@ -540,6 +540,7 @@ interface HealthData {
   errorCodes: { code: string; count: number }[];
   clientFaults: { kind: string; count: number }[];
   faultDevices?: { kind: string; quality: string | null; gpu: string | null; touch: boolean; mp: number | null; count: number }[];
+  loadedDevices?: { quality: string | null; gpu: string | null; touch: boolean; count: number; avgSecs: number | null }[];
   rides: { cancelled: number; stuck: number };
   flights: { missed: number; cancelled: number };
 }
@@ -572,6 +573,17 @@ function Health({ d }: { d: HealthData }) {
               ]}
             />
           )}
+        </Card>
+        <Card title="Finished world loads" source="client">
+          <Table
+            rows={d.loadedDevices ?? []}
+            empty="No finished loads reported in this range."
+            cols={[
+              { h: "Device", v: (r) => `${r.gpu ?? "?"} · ${r.touch ? "touch" : "mouse"} · ${r.quality ?? "?"}` },
+              { h: "Loads", v: (r) => num(r.count), num: true },
+              { h: "Avg s", v: (r) => (r.avgSecs === null ? "–" : r.avgSecs.toFixed(1)), num: true },
+            ]}
+          />
         </Card>
         <Card title="Server error codes" source="server">
           <Table rows={d.errorCodes} empty="No server errors in this range." cols={[{ h: "Code", v: (r) => <code>{r.code}</code> }, { h: "Count", v: (r) => num(r.count), num: true }]} />

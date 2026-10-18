@@ -66,7 +66,7 @@ export const ACCESSORY_ITEMS: readonly AccessoryItem[] = [
 export const ACCESSORY_IDS = ACCESSORY_ITEMS.map((a) => a.id) as readonly string[];
 
 /** Hairstyles too full for a fitted cap (the cap would float above the hair). */
-export const CAP_BLOCKED_HAIR: readonly string[] = ["afro", "bun", "locs", "long", "twists"];
+export const CAP_BLOCKED_HAIR: readonly string[] = ["afro", "bun", "curls", "locs", "long", "parted", "twists"];
 
 export const HAIR_LABELS: Record<string, string> = {
   lowcut: "Low cut",

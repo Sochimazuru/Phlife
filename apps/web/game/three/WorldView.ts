@@ -282,7 +282,9 @@ export class WorldView {
       const info = gl.getExtension("WEBGL_debug_renderer_info");
       const name = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : String(gl.getParameter(gl.RENDERER));
       this.softwareGL = /swiftshader|llvmpipe|software/i.test(name);
-      setDeviceDiag({ gpu: gpuFamily(name), maxTex: Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)) || undefined, touch: matchMedia("(pointer: coarse)").matches ? 1 : 0 });
+      // The welcome-page city isn't a game load: it never writes the stored record (a homepage visit after a
+      // crashed load would otherwise overwrite what the dead tab was drawing with the preview's own tier).
+      if (!this.bridge.preview) setDeviceDiag({ gpu: gpuFamily(name), maxTex: Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)) || undefined, touch: matchMedia("(pointer: coarse)").matches ? 1 : 0, fine: matchMedia("(any-pointer: fine)").matches ? 1 : 0 });
     }
     if (!this.qualityPinned) this.quality = recommendedQuality(this.softwareGL);
     if (!this.qualityPinned && this.bridge.lighter) this.quality = lighterQuality(this.quality);
@@ -537,7 +539,7 @@ export class WorldView {
     const h = this.host.clientHeight || window.innerHeight;
     const r = renderPixelRatio(this.quality, window.devicePixelRatio || 1, w, h);
     if (Math.abs(this.renderer.getPixelRatio() - r) > 0.01) this.renderer.setPixelRatio(r);
-    setDeviceDiag({ quality: this.quality, dpr: Math.round(r * 100) / 100, mp: Math.round(w * h * r * r / 1e4) / 100 });
+    if (!this.bridge.preview) setDeviceDiag({ quality: this.quality, dpr: Math.round(r * 100) / 100, mp: Math.round(w * h * r * r / 1e4) / 100 });
   }
 
   private onResize = () => {

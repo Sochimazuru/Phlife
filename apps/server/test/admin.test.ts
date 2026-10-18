@@ -91,6 +91,12 @@ describe("client analytics events", () => {
     const admin = await makeAdmin();
     const h = await admin.client.get<{ faultDevices: { kind: string; gpu: string; touch: boolean; quality: string; mp: number; count: number }[] }>("/api/admin/health");
     expect(h.body.faultDevices).toEqual(expect.arrayContaining([expect.objectContaining({ kind: "load_interrupted", gpu: "mali", touch: true, quality: "high", mp: 4.1 })]));
+    // A finished load carries the same details (plus a fine-pointer flag and seconds) and is counted beside the faults.
+    const ok = await p.client.post<{ accepted: number }>("/api/analytics/events", { sessionId: "sess_abcdefgh", events: [{ id: eid(), name: "client.loaded", props: { ...tablet, quality: "medium", fine: 1, secs: 21.5 } }] });
+    expect(ok.body.accepted).toBe(1);
+    expect((await p.client.post("/api/analytics/events", { sessionId: "sess_abcdefgh", events: [{ id: eid(), name: "client.loaded", props: { secs: "slow" } }] })).status).toBe(400);
+    const h2 = await admin.client.get<{ loadedDevices: { gpu: string; quality: string; touch: boolean; count: number; avgSecs: number }[] }>("/api/admin/health");
+    expect(h2.body.loadedDevices).toEqual(expect.arrayContaining([expect.objectContaining({ gpu: "mali", quality: "medium", touch: true, count: 1, avgSecs: 21.5 })]));
   });
 
   it("rate-limits a flood of event batches", async () => {

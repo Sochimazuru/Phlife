@@ -1852,6 +1852,8 @@ html:has(.welcome)::-webkit-scrollbar, html:has(.welcome) body::-webkit-scrollba
 .nt-row .row-main b { white-space: normal; }
 .nt-when { color: var(--ink-500); }
 .nt-amount { font-weight: 800; color: #0f766e; white-space: nowrap; }
+.nt-amount[data-out] { color: var(--ink-500); }
+:root[data-theme="dark"] .nt-amount[data-out] { color: var(--ink-300); }
 .nt-dot { position: absolute; top: 12px; right: 10px; width: 8px; height: 8px; border-radius: 50%; background: #b91c1c; }
 :root[data-theme="dark"] .nt-amount { color: #5eead4; }
 

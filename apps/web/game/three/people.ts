@@ -273,7 +273,9 @@ function cutFor(p: Prep, id: string): Cut {
     offset(i) {
       const yy = y(i);
       let o = 0.011;
-      if (yy < waistTop + 0.03) o += 0.014; // over the waistband
+      // Over the waistband, and further out where it overlaps the bottoms (the seat pushed the trousers through
+      // the shirt from behind otherwise).
+      if (yy < waistTop + 0.03) o += yy < waistTop ? 0.028 : 0.014;
       if (p.armW[i]! > 0.35) o += 0.006 + 0.008 * THREE.MathUtils.clamp(p.armT[i]! / Math.max(sleeve, 0.01), 0, 1) * (sleeve < 0.5 ? 1 : 0.3);
       return o;
     },
@@ -294,7 +296,7 @@ function cutFor(p: Prep, id: string): Cut {
   });
   switch (id) {
     case "tee":
-      return top(0.27, p.pelvisY + (female ? 0.05 : 0.035));
+      return top(0.27, p.pelvisY + (female ? 0.03 : 0.035));
     case "polo":
       return top(0.25, p.pelvisY + 0.03, { collarDrop: 0.02 });
     case "shirt":
@@ -1035,8 +1037,10 @@ function capGeometry(p: Prep): { crown: THREE.BufferGeometry; brim: THREE.Buffer
   const c = p.head.centre;
   const sz = p.head.size;
   const browY = (p.eyeL.y + p.eyeR.y) / 2 + 0.03;
-  // Crown: a six-panel dome fitted to the head, its rim on the brow at the front and lower at the back.
-  const rx = sz.x / 2 + 0.012, rz = sz.z / 2 + 0.014;
+  // Crown: a six-panel dome fitted to the head, its rim on the brow at the front and lower at the back. Snug at
+  // the sides (wider stood off like a helmet); the crown keeps room for cornrow tips, the fullest style a cap
+  // is allowed over (CAP_BLOCKED_HAIR).
+  const rx = sz.x / 2 + 0.008, rz = sz.z / 2 + 0.009;
   const top = c.y + sz.y / 2 + 0.012;
   const ry = top - browY;
   const crown = new THREE.SphereGeometry(1, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2).scale(rx, ry, rz).rotateX(0.1).translate(c.x, browY, c.z - 0.004);

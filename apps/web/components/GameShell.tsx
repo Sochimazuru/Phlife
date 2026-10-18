@@ -543,6 +543,8 @@ export function GameShell() {
     if (entered || !worldReady || (status !== "online" && mode !== "2d")) return;
     setEntered(true);
     endWorldLoad();
+    // A finished load, with the tier it ran at (seconds since the page started): pairs with load_interrupted.
+    if (mode === "3d") trackUi("client.loaded", { ...deviceDiag(), secs: Math.round(performance.now() / 100) / 10 });
   }, [entered, worldReady, status, mode]);
   // Leaving on purpose while it's still loading isn't an interrupted load.
   useEffect(() => {

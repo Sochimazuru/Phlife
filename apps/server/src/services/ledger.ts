@@ -1,7 +1,40 @@
 import type { Queryable } from "../db/adapter";
 import { GameError, isUniqueViolation } from "../errors";
 import type { Character } from "./character";
-import { ledgerContext, ledgerDetail, ledgerGroup, ledgerTitle, outfitNameFromRef, type LedgerEntryDTO } from "@phlife/shared";
+import { ledgerContext, ledgerDetail, ledgerGroup, ledgerTitle, outfitNameFromRef, type LedgerEntryDTO, type NotifyCategory } from "@phlife/shared";
+import { notify } from "./notifications";
+
+/**
+ * Ledger kinds announced straight from the entry itself (same transaction, keyed on the ledger row, amount =
+ * the row's delta, so a notice can't disagree with the statement or outlive a rolled-back action). Money that
+ * arrives without the player watching (a task paid when the poster approves, refunds, a top-up) is unread; a
+ * receipt for the player's own home, travel, purchase or service payment is stored as already read: it's in
+ * the inbox history but doesn't raise the badge or pop up, since the action showed its own confirmation.
+ * Kinds announced at their own call site with richer text (transfers, shifts, Cityboy) aren't listed here.
+ */
+const LEDGER_NOTICES: Record<string, NotifyCategory> = {
+  "task.payout": "money",
+  "task.refund": "money",
+  "ads.refund": "money",
+  "topup.credit": "money",
+  "rent.pay": "money",
+  "home.move": "money",
+  "property.rent": "money",
+  "property.buy": "money",
+  "furniture.buy": "money",
+  "buy.decor": "money",
+  "buy.outfit": "money",
+  "bills.data": "money",
+  "company.register": "money",
+  "council.fee": "money",
+  "ads.campaign": "money",
+  "flight.fare": "trips",
+  "flight.refund": "trips",
+  "flight.insurance": "trips",
+  "chopper.fare": "trips",
+  "jet.buy": "trips",
+  "jet.trip": "trips",
+};
 
 /**
  * Move money for a locked character and record it. Must run inside the same transaction that will save
@@ -30,6 +63,11 @@ export async function post(
     throw err;
   }
   c.cash = next;
+  const category = LEDGER_NOTICES[kind];
+  if (category) {
+    const ctx = ledgerContext(kind, meta);
+    await notify(q, c.userId, { category, kind: `ledger.${kind}`, title: ledgerTitle(kind, delta, ctx), body: ledgerDetail(kind, ctx) ?? "", link: { app: "bank" }, amount: delta, key: `ledger:${id}`, read: delta < 0 });
+  }
   /** The ledger row's id (notifications key on it, so one entry can only ever be announced once). */
   return id;
 }

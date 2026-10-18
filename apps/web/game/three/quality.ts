@@ -63,6 +63,8 @@ export interface DeviceDiag {
   mp?: number;
   maxTex?: number;
   touch?: 0 | 1;
+  /** A fine pointer (pen, mouse, trackpad) is present too: why a touch tablet can count as not touch-first. */
+  fine?: 0 | 1;
 }
 const DIAG_KEY = "phlife.deviceDiag";
 let lastDiag: DeviceDiag = {};

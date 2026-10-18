@@ -18,6 +18,8 @@ export default function DiagnosticsPage() {
     out.push(["Screen (CSS px)", `${screen.width} × ${screen.height}`], ["Window (CSS px)", `${innerWidth} × ${innerHeight}`], ["Device pixel ratio", String(dpr)]);
     out.push(["Device memory", nav.deviceMemory !== undefined ? `${nav.deviceMemory} GB (as reported)` : "not reported by this browser"], ["CPU threads", String(nav.hardwareConcurrency ?? "not reported")]);
     out.push(["Touch-first", matchMedia("(pointer: coarse)").matches && !matchMedia("(any-pointer: fine)").matches ? "yes" : "no"]);
+    // Why a touch tablet can read "no": a pen, keyboard trackpad or mouse also counts as a fine pointer.
+    out.push(["Primary pointer", matchMedia("(pointer: coarse)").matches ? "touch" : matchMedia("(pointer: fine)").matches ? "fine (mouse, trackpad or pen)" : "none"], ["Fine pointer also present", matchMedia("(any-pointer: fine)").matches ? "yes (pen, mouse or trackpad)" : "no"]);
     let renderer = "";
     try {
       const c = document.createElement("canvas");
@@ -40,6 +42,8 @@ export default function DiagnosticsPage() {
     const r = renderPixelRatio(tier, dpr, innerWidth, innerHeight);
     out.push(["Graphics tier PHLife picks", tier], ["Canvas density at that tier", `${r.toFixed(2)} (budget ${PIXEL_BUDGET[tier]} MP)`], ["Canvas size at that tier", `${Math.round(innerWidth * r)} × ${Math.round(innerHeight * r)}`]);
     const prev = previousDeviceDiag();
+    // Written only by the game (not the welcome-page city), when a load starts: the tier the last load ran at,
+    // whether it finished or not.
     if (prev.quality) out.push(["Last game load on this device", `${prev.quality}, ${prev.mp ?? "?"} MP canvas, density ${prev.dpr ?? "?"}`]);
     setRows(out);
   }, []);

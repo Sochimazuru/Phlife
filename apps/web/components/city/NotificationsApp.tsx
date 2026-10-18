@@ -83,7 +83,12 @@ export function NotificationsApp({ onClose, onOpen, onUnread, refresh }: { onClo
                   {n.body && <small>{n.body}</small>}
                   <small className="nt-when">{when(n.at)}</small>
                 </span>
-                {n.category === "money" && n.amount !== null && <span className="nt-amount num">+{formatNaira(n.amount)}</span>}
+                {n.amount !== null && n.amount !== 0 && (
+                  <span className="nt-amount num" data-out={n.amount < 0 || undefined}>
+                    {n.amount > 0 ? "+" : "−"}
+                    {formatNaira(Math.abs(n.amount))}
+                  </span>
+                )}
                 {!n.read && <span className="nt-dot" aria-hidden="true" />}
               </button>
             </li>

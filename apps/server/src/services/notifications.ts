@@ -18,6 +18,8 @@ export interface NewNotification {
   key: string;
   /** Collapse into the existing row for this key (latest text, unread again) instead of ignoring the repeat. */
   replace?: boolean;
+  /** Store it as already read: a receipt kept in the inbox that doesn't raise the badge or pop up live. */
+  read?: boolean;
 }
 
 type Row = { id: string; category: string; kind: string; title: string; body: string; link: unknown; amount: string | number | null; created_at: unknown; read_at: unknown };
@@ -50,8 +52,8 @@ export async function notify(q: Queryable, userId: string, n: NewNotification): 
     );
   else
     await q.query(
-      "INSERT INTO notifications (user_id, category, kind, title, body, link, amount, dedupe_key) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (user_id, dedupe_key) DO NOTHING",
-      params,
+      "INSERT INTO notifications (user_id, category, kind, title, body, link, amount, dedupe_key, read_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CASE WHEN $9::boolean THEN now() END) ON CONFLICT (user_id, dedupe_key) DO NOTHING",
+      [...params, !!n.read],
     );
 }
 
@@ -61,9 +63,9 @@ export async function listNotifications(q: Queryable, userId: string, limit = 50
   return { notifications: rows.map(toDto), unread: Number(n) };
 }
 
-/** Notifications newer than `afterId` (for live delivery). */
+/** Unread notifications newer than `afterId` (for live delivery; receipts stored as read aren't pushed). */
 export async function notificationsAfter(q: Queryable, userId: string, afterId: string) {
-  const rows = await q.query<Row>("SELECT id, category, kind, title, body, link, amount, created_at, read_at FROM notifications WHERE user_id = $1 AND id > $2 ORDER BY id ASC LIMIT 20", [userId, afterId]);
+  const rows = await q.query<Row>("SELECT id, category, kind, title, body, link, amount, created_at, read_at FROM notifications WHERE user_id = $1 AND id > $2 AND read_at IS NULL ORDER BY id ASC LIMIT 20", [userId, afterId]);
   return rows.map(toDto);
 }
 

@@ -63,6 +63,8 @@ const T: Record<string, { title: string; group: LedgerGroup }> = {
   "jet.trip": { title: "Private jet trip", group: "travel" },
   "council.fee": { title: "Council candidacy fee", group: "spent" },
   "company.register": { title: "Company registration", group: "spent" },
+  "ads.campaign": { title: "Billboard campaign", group: "spent" },
+  "ads.refund": { title: "Billboard campaign refund", group: "reward" },
 };
 
 export function ledgerTitle(kind: string, delta: number, ctx: LedgerContext = {}): string {

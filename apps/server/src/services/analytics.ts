@@ -34,6 +34,18 @@ export type ServerEvent = keyof typeof SERVER_EVENTS;
 
 const appIds = PHONE_APPS.map((a) => a.id) as [string, ...string[]];
 const short = z.string().max(40);
+/** Coarse device details for graphics reports (no identifiers): tier, GPU family, canvas density and megapixels,
+ *  the GPU's largest texture, whether the primary pointer is touch, and whether a fine pointer (pen, mouse,
+ *  trackpad) is also present. */
+const deviceProps = {
+  quality: z.enum(["high", "medium", "low"]).optional(),
+  gpu: z.enum(["apple", "adreno", "mali", "powervr", "intel", "nvidia", "amd", "software", "other"]).optional(),
+  dpr: z.number().min(0.1).max(8).optional(),
+  mp: z.number().min(0).max(80).optional(),
+  maxTex: z.number().int().min(0).max(65536).optional(),
+  touch: z.union([z.literal(0), z.literal(1)]).optional(),
+  fine: z.union([z.literal(0), z.literal(1)]).optional(),
+};
 /** Client events: name → exact props schema. Nothing free-form, no text the player typed. */
 const CLIENT_EVENTS = {
   "phone.open": { category: "phone", props: z.object({}).strict() },
@@ -51,17 +63,13 @@ const CLIENT_EVENTS = {
         kind: z.enum(["webgl_context_lost", "render_fault", "asset_error", "script_error", "load_failed", "load_timeout", "load_interrupted"]),
         /** Which startup stage a load failure or timeout happened in. */
         stage: z.enum(["models", "building", "graphics", "connecting"]).optional(),
-        /** Coarse device details for graphics faults (no identifiers): tier, GPU family, canvas density and
-         *  megapixels, the GPU's largest texture, and whether the device is touch-first. */
-        quality: z.enum(["high", "medium", "low"]).optional(),
-        gpu: z.enum(["apple", "adreno", "mali", "powervr", "intel", "nvidia", "amd", "software", "other"]).optional(),
-        dpr: z.number().min(0.1).max(8).optional(),
-        mp: z.number().min(0).max(80).optional(),
-        maxTex: z.number().int().min(0).max(65536).optional(),
-        touch: z.union([z.literal(0), z.literal(1)]).optional(),
+        ...deviceProps,
       })
       .strict(),
   },
+  /** A world load that finished, with the same device details: pairs with load_interrupted to show which
+   *  tiers actually work on a device family. */
+  "client.loaded": { category: "health", props: z.object({ ...deviceProps, secs: z.number().min(0).max(3600).optional() }).strict() },
   "client.reconnect": { category: "health", props: z.object({}).strict() },
 } as const;
 export const CLIENT_EVENT_NAMES = Object.keys(CLIENT_EVENTS) as (keyof typeof CLIENT_EVENTS)[];
@@ -406,6 +414,12 @@ export async function health(db: Queryable, r: Range, live: { online: number; ro
     "SELECT props->>'kind' AS kind, props->>'quality' AS quality, props->>'gpu' AS gpu, props->>'touch' AS touch, round((props->>'mp')::numeric, 1)::float AS mp, count(*)::int AS n FROM analytics_events WHERE name = 'client.error' AND props->>'kind' IN ('load_failed', 'load_timeout', 'load_interrupted', 'webgl_context_lost') AND props ? 'gpu' AND created_at >= $1 AND created_at < $2 GROUP BY 1, 2, 3, 4, 5 ORDER BY 6 DESC LIMIT 20",
     p,
   );
+  // Finished loads by the same device grouping, so a fault row can be read against how often that kind of
+  // device loads fine at that tier.
+  const loaded = await db.query<{ quality: string | null; gpu: string | null; touch: string | null; n: number; secs: number | null }>(
+    "SELECT props->>'quality' AS quality, props->>'gpu' AS gpu, props->>'touch' AS touch, count(*)::int AS n, round(avg((props->>'secs')::numeric), 1)::float AS secs FROM analytics_events WHERE name = 'client.loaded' AND created_at >= $1 AND created_at < $2 GROUP BY 1, 2, 3 ORDER BY 4 DESC LIMIT 20",
+    p,
+  );
   const rides = await one(db, "SELECT count(*) FILTER (WHERE status = 'cancelled')::int AS cancelled, count(*) FILTER (WHERE status = 'active' AND started_at < now() - interval '1 hour')::int AS stuck FROM rides WHERE started_at >= $1 AND started_at < $2", p);
   const flights = await one(db, "SELECT count(*) FILTER (WHERE status = 'missed')::int AS missed, count(*) FILTER (WHERE status = 'cancelled')::int AS cancelled FROM flight_bookings WHERE created_at >= $1 AND created_at < $2", p);
   const c = (k: string) => n(counts.find((x) => x.name === k)?.n);
@@ -419,6 +433,7 @@ export async function health(db: Queryable, r: Range, live: { online: number; ro
     errorCodes: errors.map((e) => ({ code: e.code, count: n(e.n) })),
     clientFaults: client.map((e) => ({ kind: e.kind, count: n(e.n) })),
     faultDevices: devices.map((e) => ({ kind: e.kind, quality: e.quality, gpu: e.gpu, touch: e.touch === "1", mp: e.mp === null ? null : Number(e.mp), count: n(e.n) })),
+    loadedDevices: loaded.map((e) => ({ quality: e.quality, gpu: e.gpu, touch: e.touch === "1", count: n(e.n), avgSecs: e.secs === null ? null : Number(e.secs) })),
     rides: { cancelled: n(rides.cancelled), stuck: n(rides.stuck) },
     flights: { missed: n(flights.missed), cancelled: n(flights.cancelled) },
   };
