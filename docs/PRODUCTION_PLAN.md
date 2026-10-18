@@ -1,4 +1,4 @@
-# Production plan for phlife.app (18 Oct 2026)
+# Production plan for phlife.app (updated 19 Oct 2026)
 
 **Status: not ready. Nothing in production exists yet.** No production database or services exist, DNS is
 unchanged, and nothing has been deployed or merged. This plan replaces the hosting-neutral parts of
@@ -26,6 +26,22 @@ Staging findings to fix (staging only):
   That's acceptable for staging but not for production.
 
 ## 1. Production database (Supabase, a separate project)
+
+**Measured staging usage (19 Oct 2026):** 13.9 MB total, most of it PostgreSQL's own baseline. PHLife data is
+under 2 MB for 54 accounts (14 tagged as test) and 1,348 analytics events. `analytics_events` is the largest
+table, at about 0.6 KB per event. Nothing prunes analytics events yet, so at 1,000 daily players sending around
+50 events each, analytics alone would grow by roughly 1 GB a month. The retention period is an owner decision
+(see section 5), and pruning needs approval because it deletes data.
+
+**Free or Pro:**
+- **Free** is acceptable only for a controlled early test. It has a 500 MB database limit, pauses projects after
+  7 quiet days, and has no backups you can restore.
+- **Pro** costs about $25/month. It includes daily backups kept 7 days and never pauses. Point-in-time recovery
+  is an optional add-on from about $100/month.
+- Nothing is subscribed. This is your call.
+
+The privacy notice says the database is in the EU, so production must stay in an EU region (Frankfurt
+recommended, to match Render).
 
 - New project **`phlife-production`** in **eu-central-1 (Frankfurt)**, the same region as the Render services.
   Use a new database password and never reuse staging's.
@@ -114,7 +130,25 @@ ENABLE_HSTS=true
   `wss://game.phlife.app/ws` authenticates with a short-lived signed ticket, not the cookie.
 - **Database connections:** a pool of at most 10 over TLS, verified against the Supabase CA.
 
-## 4. Account email and password recovery: **blocked, needs code and a credential**
+## 4. Account email and password recovery: **code ready (19 Oct), needs a credential and a staging test**
+
+Done on staging:
+- `MAIL_PROVIDER=smtp` sends over TLS only (465, or 587 with STARTTLS required) with verified certificates.
+  Settings come from `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and `MAIL_FROM`.
+- Incomplete settings switch mail off with a reason.
+- The reset email is sent after the response, so timing can't reveal which accounts exist.
+- Tokens are hashed, last 30 minutes and work once. Requests are rate-limited, and a reset signs out every
+  session.
+- Sent and failed counts appear in the admin console. Logs carry only an SMTP code, never the address, link or
+  password.
+
+Remaining:
+1. Put the Zoho app password **only** in Render's secret store for the staging game service (secret file
+   `phlife-game.env`, line `SMTP_PASS=…`), plus the other four settings.
+2. Send a reset to a test account's real inbox on staging and use the link.
+3. Repeat for production with its own credential.
+
+Earlier notes, still relevant:
 
 - Today `MAIL_PROVIDER` only supports "unset" (recovery shows "not set up, email support@phlife.app") and a
   development-only console mode. No real mailer exists.
@@ -209,6 +243,6 @@ Don't add a CAA record. None exists, and a wrong one would block Render's certif
    - The Zoho plan, if SMTP needs an upgrade.
 3. **Email:** approve Zoho SMTP and the mailer work, and provide an app password through Render's secret store.
 4. **Legal facts:** the operator identity and contact address, and the retention periods.
-5. **Dependencies:** Next 15 → 16, which clears the PostCSS advisories. It's a framework major and needs its own
-   staging test pass.
+5. **Dependencies:** resolved without Next 16. An npm override gives Next's nested PostCSS a patched 8.5.x, and
+   `npm audit --omit=dev` is clean. Dev-only advisories (Vitest) remain and never ship.
 6. **Tablet:** the decision on texture memory, from the earlier investigation.
