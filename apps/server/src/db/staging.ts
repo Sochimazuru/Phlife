@@ -1,9 +1,13 @@
-// Supabase staging database: identity check, schema migration and verification.
+// Supabase staging and production databases: identity check, schema migration and verification.
 //
 //   npm run db:staging:check                 read-only: is this really the staging project? what's there?
 //   npm run db:staging:migrate               dry run: which repository migrations would be applied
 //   npm run db:staging:migrate -- --apply    apply them (existing migrator: ordered, tracked, locked, one transaction)
 //   npm run db:staging:verify                compare the schema with the repository's and run a rolled-back probe
+//
+//   npm run db:production:check | migrate | verify    the same against .env.production.local. It must name both
+//   project refs and refuses the staging one. Applying needs --apply --backup-taken (take a backup first), and
+//   there is no test-account tagging in production.
 //
 // Configuration comes only from .env.staging.local (git-ignored), which this tool parses itself: its
 // DATABASE_URL is read from that file and nowhere else (not from the shell, not from .env), so the ordinary
@@ -28,22 +32,32 @@ export interface StagingTarget {
   kind: "supabase-pooler" | "supabase-direct" | "local-rehearsal";
 }
 
+export type DbTarget = "staging" | "production";
+export const targetFile = (which: DbTarget) => `.env.${which}.local`;
+
 /** Validate the URL against what this project's staging is supposed to be, before connecting. */
 export function stagingTarget(env: NodeJS.ProcessEnv): StagingTarget {
-  if (env.PHLIFE_DB_TARGET !== "staging") throw new Error("PHLIFE_DB_TARGET=staging is missing from .env.staging.local.");
-  const raw = (env.DATABASE_URL ?? env.STAGING_DATABASE_URL ?? "").trim();
-  if (!raw || /\[YOUR-PASSWORD\]|\[YOUR_PASSWORD\]|replace-me/i.test(raw)) throw new Error("DATABASE_URL in .env.staging.local is empty or still a placeholder. Run `npm run db:staging:set-url` in your terminal to enter it with a hidden password prompt.");
-  if (!/^postgres(ql)?:\/\//.test(raw)) throw new Error("DATABASE_URL in .env.staging.local must be a postgresql:// URL (never pglite).");
+  return dbTarget(env, "staging");
+}
+
+/** Validate the URL against the named target's project ref, refusing the other environment's project. */
+export function dbTarget(env: NodeJS.ProcessEnv, which: DbTarget): StagingTarget {
+  const file = targetFile(which);
+  if (env.PHLIFE_DB_TARGET !== which) throw new Error(`PHLIFE_DB_TARGET=${which} is missing from ${file}.`);
+  const raw = (env.DATABASE_URL ?? (which === "staging" ? env.STAGING_DATABASE_URL : undefined) ?? "").trim();
+  if (!raw || /\[YOUR-PASSWORD\]|\[YOUR_PASSWORD\]|replace-me/i.test(raw)) throw new Error(`DATABASE_URL in ${file} is empty or still a placeholder. Run \`npm run db:${which}:set-url\` in your terminal to enter it with a hidden password prompt.`);
+  if (!/^postgres(ql)?:\/\//.test(raw)) throw new Error(`DATABASE_URL in ${file} must be a postgresql:// URL (never pglite).`);
   let u: URL;
   try {
     u = new URL(raw);
     decodeURIComponent(u.password);
   } catch {
-    throw new Error("DATABASE_URL in .env.staging.local isn't a valid URL — usually an un-encoded special character in the password. Run `npm run db:staging:set-url` to re-enter it (the password is encoded for you).");
+    throw new Error(`DATABASE_URL in ${file} isn't a valid URL — usually an un-encoded special character in the password. Run \`npm run db:${which}:set-url\` to re-enter it (the password is encoded for you).`);
   }
-  if (raw.slice(raw.indexOf("://") + 3).split("@").length > 2) throw new Error("The connection string has more than one '@': the password needs percent-encoding. Run `npm run db:staging:set-url`.");
-  const expected = (env.STAGING_SUPABASE_PROJECT_REF ?? "").trim();
+  if (raw.slice(raw.indexOf("://") + 3).split("@").length > 2) throw new Error(`The connection string has more than one '@': the password needs percent-encoding. Run \`npm run db:${which}:set-url\`.`);
+  const stagingRef = (env.STAGING_SUPABASE_PROJECT_REF ?? "").trim();
   const prodRef = (env.PRODUCTION_SUPABASE_PROJECT_REF ?? "").trim();
+  const expected = which === "staging" ? stagingRef : prodRef;
   const host = u.hostname;
   const port = Number(u.port || 5432);
   const database = decodeURIComponent(u.pathname.replace(/^\//, "")) || "postgres";
@@ -57,15 +71,21 @@ export function stagingTarget(env: NodeJS.ProcessEnv): StagingTarget {
   } else if (/^db\.([a-z0-9]{10,40})\.supabase\.co$/.test(host)) {
     kind = "supabase-direct";
     ref = /^db\.([a-z0-9]{10,40})\.supabase\.co$/.exec(host)![1]!;
-  } else if (env.PHLIFE_STAGING_LOCAL_REHEARSAL === "yes" && /^(localhost|127\.0\.0\.1)$/.test(host)) {
+  } else if (which === "staging" && env.PHLIFE_STAGING_LOCAL_REHEARSAL === "yes" && /^(localhost|127\.0\.0\.1)$/.test(host)) {
     kind = "local-rehearsal"; // automated tests of this tool only
     ref = expected;
   } else {
     throw new Error(`That host (${host}) isn't a Supabase database. Refusing.`);
   }
-  if (!expected) throw new Error("Set STAGING_SUPABASE_PROJECT_REF in .env.staging.local (Supabase → Project Settings → General → Project ID).");
-  if (ref !== expected) throw new Error(`The URL points at project ${ref}, but STAGING_SUPABASE_PROJECT_REF is ${expected}. Refusing.`);
-  if (prodRef && ref === prodRef) throw new Error("That is the PRODUCTION project ref. Refusing.");
+  const name = which === "staging" ? "STAGING_SUPABASE_PROJECT_REF" : "PRODUCTION_SUPABASE_PROJECT_REF";
+  if (!expected) throw new Error(`Set ${name} in ${file} (Supabase → Project Settings → General → Project ID).`);
+  if (ref !== expected) throw new Error(`The URL points at project ${ref}, but ${name} is ${expected}. Refusing.`);
+  if (which === "staging" && prodRef && ref === prodRef) throw new Error("That is the PRODUCTION project ref. Refusing.");
+  if (which === "production") {
+    // Production must know the staging ref, so a staging string pasted into the wrong file is caught.
+    if (!stagingRef) throw new Error(`Set STAGING_SUPABASE_PROJECT_REF in ${file} too, so the staging project can be refused.`);
+    if (ref === stagingRef || prodRef === stagingRef) throw new Error("That is the STAGING project ref. Production must be a separate Supabase project. Refusing.");
+  }
   return { host, port, database, ref, kind };
 }
 
@@ -180,15 +200,15 @@ export async function probe(target: Db) {
 
 const DEFAULT_CA = path.join(process.env.HOME ?? "", ".config/phlife/certs/supabase-root.crt");
 
-/** Parse .env.staging.local ourselves; only TLS settings are taken from it into this process. */
-export function loadStagingEnv(file = path.join(REPO_ROOT, ".env.staging.local")): NodeJS.ProcessEnv {
-  if (!fs.existsSync(file)) throw new Error(".env.staging.local doesn't exist. Run `npm run db:staging:set-url` to create it.");
+/** Parse .env.<target>.local ourselves; only TLS settings are taken from it into this process. */
+export function loadStagingEnv(file = path.join(REPO_ROOT, ".env.staging.local"), which: DbTarget = "staging"): NodeJS.ProcessEnv {
+  if (!fs.existsSync(file)) throw new Error(`${targetFile(which)} doesn't exist. Run \`npm run db:${which}:set-url\` to create it.`);
   const env = parseEnv(fs.readFileSync(file, "utf8")) as NodeJS.ProcessEnv;
   // Supabase signs its database certificates with its own root CA (verified by the adapter, never skipped).
   // If the staging file doesn't name the CA, use the conventional location when the file is there.
   if (!env.DATABASE_SSL_CA && fs.existsSync(DEFAULT_CA)) {
     env.DATABASE_SSL_CA = DEFAULT_CA;
-    console.log(`[staging] DATABASE_SSL_CA not set in .env.staging.local; using ${DEFAULT_CA.replace(process.env.HOME ?? "", "~")}`);
+    console.log(`[${which}] DATABASE_SSL_CA not set in ${targetFile(which)}; using ${DEFAULT_CA.replace(process.env.HOME ?? "", "~")}`);
   }
   // The adapter reads TLS settings from process.env; take them from the staging file only.
   for (const k of ["DATABASE_SSL", "DATABASE_SSL_CA"]) {
@@ -199,59 +219,64 @@ export function loadStagingEnv(file = path.join(REPO_ROOT, ".env.staging.local")
 }
 
 async function main() {
-  const cmd = process.argv[2] ?? "check";
+  const which: DbTarget = process.argv.includes("--production") ? "production" : "staging";
+  const cmd = process.argv.slice(2).find((a) => !a.startsWith("--")) ?? "check";
   const apply = process.argv.includes("--apply");
-  const env = loadStagingEnv();
-  const t = stagingTarget(env);
-  console.log(`[staging] target: ${t.kind} · host ${t.host}:${t.port} · database ${t.database} · project ${t.ref}`);
+  const env = loadStagingEnv(path.join(REPO_ROOT, targetFile(which)), which);
+  const t = dbTarget(env, which);
+  const log = (m: string) => console.log(m.replace(/^\[staging\]/, `[${which}]`));
+  log(`[staging] target: ${t.kind} · host ${t.host}:${t.port} · database ${t.database} · project ${t.ref}`);
   const db = await openDb((env.DATABASE_URL ?? env.STAGING_DATABASE_URL)!);
   try {
     const info = await inspect(db);
-    console.log(`[staging] connected · ${info.version} · role ${info.user.replace(/\..*/, ".<ref>")} · Supabase schemas: ${info.markers.join(", ") || "none"} · API roles: ${info.roles.join(", ") || "none"}`);
+    log(`[staging] connected · ${info.version} · role ${info.user.replace(/\..*/, ".<ref>")} · Supabase schemas: ${info.markers.join(", ") || "none"} · API roles: ${info.roles.join(", ") || "none"}`);
     if (t.kind !== "local-rehearsal" && (info.markers.length < 2 || !info.roles.includes("anon"))) throw new Error("Connected, but this doesn't look like a Supabase database (no auth/storage schemas or anon role). Refusing.");
-    console.log(`[staging] public tables: ${info.tables.length} · tracked migrations: ${info.tracked.length} · accounts: ${info.accounts}`);
+    log(`[staging] public tables: ${info.tables.length} · tracked migrations: ${info.tracked.length} · accounts: ${info.accounts}`);
     const p = plan(info);
     if (p.problems.length) throw new Error(p.problems.join("\n"));
     if (cmd === "check") {
-      console.log(`[staging] read-only check passed. Pending migrations: ${p.pending.length ? p.pending.join(", ") : "none"}`);
+      log(`[staging] read-only check passed. Pending migrations: ${p.pending.length ? p.pending.join(", ") : "none"}`);
       return;
     }
     if (cmd === "migrate") {
-      if (!p.pending.length) console.log("[staging] schema is up to date.");
+      if (which === "production" && apply && !process.argv.includes("--backup-taken"))
+        throw new Error("Production: take a backup first (Supabase backup or pg_dump -Fc), then re-run with --apply --backup-taken.");
+      if (!p.pending.length) log("[staging] schema is up to date.");
       else if (!apply) {
-        console.log(`[staging] DRY RUN — would apply, in order: ${p.pending.join(", ")}`);
-        console.log("[staging] Re-run with --apply to apply them (schema only; no player data is copied).");
+        log(`[staging] DRY RUN — would apply, in order: ${p.pending.join(", ")}`);
+        log("[staging] Re-run with --apply to apply them (schema only; no player data is copied).");
         return;
       } else {
         const applied = await migrate(db);
-        console.log(`[staging] applied: ${applied.join(", ") || "none"}`);
+        log(`[staging] applied: ${applied.join(", ") || "none"}`);
       }
       if (apply || !p.pending.length) {
         const hardened = await hardenForSupabase(db, info.roles);
-        console.log(`[staging] Supabase API roles without table access: ${hardened.join(", ") || "n/a"}`);
+        log(`[staging] Supabase API roles without table access: ${hardened.join(", ") || "n/a"}`);
       }
       return;
     }
     if (cmd === "verify") {
       const v = await verifySchema(db);
       const bad = Object.entries(v).filter(([k, d]) => k !== "counts" && k !== "rlsOff" && ((d as { missing: string[]; extra: string[] }).missing.length || (d as { missing: string[]; extra: string[] }).extra.length));
-      for (const [k, d] of bad) console.log(`[staging] ${k} differ: missing ${JSON.stringify((d as { missing: string[] }).missing)} extra ${JSON.stringify((d as { extra: string[] }).extra)}`);
-      console.log(`[staging] schema: ${v.counts.columns} columns, ${v.counts.indexes} indexes, ${v.counts.constraints} constraints · ${bad.length ? "DIFFERS from the repository" : "matches the repository"} · RLS off on: ${v.rlsOff.join(", ") || "none"}`);
+      for (const [k, d] of bad) log(`[staging] ${k} differ: missing ${JSON.stringify((d as { missing: string[] }).missing)} extra ${JSON.stringify((d as { extra: string[] }).extra)}`);
+      log(`[staging] schema: ${v.counts.columns} columns, ${v.counts.indexes} indexes, ${v.counts.constraints} constraints · ${bad.length ? "DIFFERS from the repository" : "matches the repository"} · RLS off on: ${v.rlsOff.join(", ") || "none"}`);
       const r = await probe(db);
-      console.log(`[staging] probe (rolled back): ${Object.entries(r).map(([k, ok]) => `${k} ${ok ? "ok" : "FAILED"}`).join(" · ")}`);
+      log(`[staging] probe (rolled back): ${Object.entries(r).map(([k, ok]) => `${k} ${ok ? "ok" : "FAILED"}`).join(" · ")}`);
       if (bad.length || v.rlsOff.length || Object.values(r).some((ok) => !ok)) process.exitCode = 1;
       return;
     }
     if (cmd === "tag-test") {
+      if (which === "production") throw new Error("tag-test is staging-only: production should have no test accounts to tag.");
       const r = await tagTestAccounts(db, apply);
-      console.log(`[staging] test-account prefixes: ${TEST_PREFIXES.join(", ")} (protected and admin accounts are never touched${r.before.protectedMatching ? `; ${r.before.protectedMatching} protected match skipped` : ""})`);
-      console.log(`[staging] before: ${r.before.matching} matching account(s), ${r.before.tagged} already tagged · ${r.before.others} other account(s), ${r.before.othersTagged} of them tagged`);
+      log(`[staging] test-account prefixes: ${TEST_PREFIXES.join(", ")} (protected and admin accounts are never touched${r.before.protectedMatching ? `; ${r.before.protectedMatching} protected match skipped` : ""})`);
+      log(`[staging] before: ${r.before.matching} matching account(s), ${r.before.tagged} already tagged · ${r.before.others} other account(s), ${r.before.othersTagged} of them tagged`);
       if (!apply) {
-        console.log(`[staging] DRY RUN — would tag ${r.changed} account(s). Nothing changed. Re-run with --apply.`);
+        log(`[staging] DRY RUN — would tag ${r.changed} account(s). Nothing changed. Re-run with --apply.`);
         return;
       }
-      console.log(`[staging] tagged ${r.changed} account(s) · after: ${r.after.matching} matching, ${r.after.tagged} tagged · other accounts: ${r.after.others}, ${r.after.othersTagged} tagged`);
-      console.log(`[staging] unchanged except the flag: matching accounts ${r.matchingDataUnchanged ? "yes" : "NO"} · other accounts ${r.othersUnchanged && r.othersTaggedUnchanged ? "yes" : "NO"}`);
+      log(`[staging] tagged ${r.changed} account(s) · after: ${r.after.matching} matching, ${r.after.tagged} tagged · other accounts: ${r.after.others}, ${r.after.othersTagged} tagged`);
+      log(`[staging] unchanged except the flag: matching accounts ${r.matchingDataUnchanged ? "yes" : "NO"} · other accounts ${r.othersUnchanged && r.othersTaggedUnchanged ? "yes" : "NO"}`);
       return;
     }
     throw new Error(`Unknown command "${cmd}". Use check, migrate [--apply], verify or tag-test [--apply].`);
@@ -264,7 +289,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   main().catch((err) => {
     // Error messages here never include the connection string.
     const msg = err instanceof Error ? err.message.replace(/postgres(ql)?:\/\/\S+/g, "postgres://<redacted>") : String(err);
-    console.error(`[staging] ${msg}`);
+    const which = process.argv.includes("--production") ? "production" : "staging";
+    console.error(`[${which}] ${msg}`);
     if (/self[- ]signed certificate|unable to get local issuer|unable to verify the first certificate/i.test(msg)) {
       console.error("[staging] TLS verification failed: Node doesn't know Supabase's root CA. Download it (Supabase → Database → Settings → SSL) and set DATABASE_SSL_CA=/path/to/it in .env.staging.local. Verification stays on.");
     }

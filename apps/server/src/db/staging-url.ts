@@ -2,6 +2,7 @@
 // in shell history, in chat or in Git.
 //
 //   npm run db:staging:set-url        (run it in your own terminal; it asks three questions)
+//   npm run db:production:set-url     the same for .env.production.local (refuses the staging project)
 //
 // 1. The Shared Pooler connection string exactly as Supabase shows it, still containing [YOUR-PASSWORD]
 //    (that template is not secret).
@@ -17,7 +18,9 @@ import { execFileSync } from "node:child_process";
 import { REPO_ROOT } from "../config";
 
 // PHLIFE_STAGING_FILE exists only so the prompt can be tested against a scratch file.
-const FILE = process.env.PHLIFE_STAGING_FILE ?? path.join(REPO_ROOT, ".env.staging.local");
+const WHICH = process.argv.includes("--production") ? "production" : "staging";
+const LOCAL = `.env.${WHICH}.local`;
+const FILE = process.env.PHLIFE_STAGING_FILE ?? path.join(REPO_ROOT, LOCAL);
 
 function ask(q: string): Promise<string> {
   process.stdout.write(q);
@@ -82,30 +85,45 @@ export function buildUrl(template: string, password: string): string {
 
 async function main() {
   try {
-    if (!process.env.PHLIFE_STAGING_FILE) execFileSync("git", ["check-ignore", "-q", ".env.staging.local"], { cwd: REPO_ROOT });
+    if (!process.env.PHLIFE_STAGING_FILE) execFileSync("git", ["check-ignore", "-q", LOCAL], { cwd: REPO_ROOT });
   } catch {
-    throw new Error(".env.staging.local is not ignored by Git. Refusing to write a secret there.");
+    throw new Error(`${LOCAL} is not ignored by Git. Refusing to write a secret there.`);
   }
+  // Production refuses the staging project, so it needs the staging ref (read from the staging file).
+  const stagingFile = path.join(REPO_ROOT, ".env.staging.local");
+  const stagingRef = WHICH === "production" && fs.existsSync(stagingFile) ? (/^STAGING_SUPABASE_PROJECT_REF=(\S+)/m.exec(fs.readFileSync(stagingFile, "utf8"))?.[1] ?? "") : "";
+  if (WHICH === "production" && !stagingRef) throw new Error("Production needs the staging project ref to refuse it: set up .env.staging.local first.");
   process.stdin.resume();
   const template = await ask("1/3 Supabase connection string, with [YOUR-PASSWORD] still in it:\n> ");
   const password = await askHidden("2/3 Database password (hidden, press Enter when done): ");
-  const ref = (await ask("3/3 Project ID of phlife-staging (Supabase → Project Settings → General): ")).trim();
+  const ref = (await ask(`3/3 Project ID of phlife-${WHICH} (Supabase → Project Settings → General): `)).trim();
   process.stdin.pause();
   const url = buildUrl(template, password);
   const u = new URL(url);
   const urlRef = /^postgres\.([a-z0-9]+)$/.exec(decodeURIComponent(u.username))?.[1] ?? /^db\.([a-z0-9]+)\.supabase\.co$/.exec(u.hostname)?.[1] ?? "";
   if (!/\.pooler\.supabase\.com$|\.supabase\.co$/.test(u.hostname)) throw new Error(`Host ${u.hostname} isn't Supabase. Nothing was written.`);
   if (!ref || urlRef !== ref) throw new Error(`The connection string is for project ${urlRef || "(unknown)"}, but you entered ${ref || "(nothing)"}. Nothing was written.`);
-  const lines = [
-    "# Supabase STAGING database (phlife-staging) — local only, ignored by Git. Written by db:staging:set-url.",
-    "# Used only by npm run db:staging:check | db:staging:migrate | db:staging:verify. Never by dev/start.",
-    "PHLIFE_DB_TARGET=staging",
-    `STAGING_SUPABASE_PROJECT_REF=${ref}`,
-    `DATABASE_URL=${url}`,
-  ];
+  if (WHICH === "production" && ref === stagingRef) throw new Error("That is the staging project. Production must be a separate Supabase project. Nothing was written.");
+  const lines =
+    WHICH === "staging"
+      ? [
+          "# Supabase STAGING database (phlife-staging) — local only, ignored by Git. Written by db:staging:set-url.",
+          "# Used only by npm run db:staging:check | db:staging:migrate | db:staging:verify. Never by dev/start.",
+          "PHLIFE_DB_TARGET=staging",
+          `STAGING_SUPABASE_PROJECT_REF=${ref}`,
+          `DATABASE_URL=${url}`,
+        ]
+      : [
+          "# Supabase PRODUCTION database (phlife-production) — local only, ignored by Git. Written by db:production:set-url.",
+          "# Used only by npm run db:production:check | db:production:migrate | db:production:verify. Never by dev/start.",
+          "PHLIFE_DB_TARGET=production",
+          `PRODUCTION_SUPABASE_PROJECT_REF=${ref}`,
+          `STAGING_SUPABASE_PROJECT_REF=${stagingRef}`,
+          `DATABASE_URL=${url}`,
+        ];
   // Keep optional settings that were already there (CA path, production ref); default the CA path.
   if (fs.existsSync(FILE)) {
-    for (const ln of fs.readFileSync(FILE, "utf8").split(/\r?\n/)) if (/^(DATABASE_SSL_CA|DATABASE_SSL|PRODUCTION_SUPABASE_PROJECT_REF)=/.test(ln)) lines.push(ln);
+    for (const ln of fs.readFileSync(FILE, "utf8").split(/\r?\n/)) if (/^(DATABASE_SSL_CA|DATABASE_SSL)=/.test(ln) || (WHICH === "staging" && /^PRODUCTION_SUPABASE_PROJECT_REF=/.test(ln))) lines.push(ln);
   }
   const defaultCa = path.join(process.env.HOME ?? "", ".config/phlife/certs/supabase-root.crt");
   if (!lines.some((l) => l.startsWith("DATABASE_SSL_CA=")) && fs.existsSync(defaultCa)) lines.push(`DATABASE_SSL_CA=${defaultCa}`);
@@ -114,7 +132,7 @@ async function main() {
   fs.renameSync(tmp, FILE);
   fs.chmodSync(FILE, 0o600);
   console.log(`Saved. Host ${u.hostname}:${u.port || 5432}, project ${ref}, password ${password.length} characters (encoded once). Nothing else was printed.`);
-  console.log("Next: npm run db:staging:check");
+  console.log(`Next: npm run db:${WHICH}:check`);
 }
 
 const isMain = process.argv[1]?.endsWith("staging-url.ts");
