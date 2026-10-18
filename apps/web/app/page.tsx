@@ -2,49 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { HOMES, KEKE_HOME_TO_GYM, STARTING_CASH, employeeRank, formatNaira } from "@phlife/shared";
 import { api, onServerWaking, type Me } from "@/lib/api";
 import { ForgotForm, SignInForm, SignUpForm } from "@/components/AuthForms";
 import { dayPhase, phClock, useNow, type DayPhase } from "@/lib/cityClock";
 import { LiveCity } from "@/components/city/LiveCity";
 
 type View = "signup" | "signin" | "forgot";
-
-// Real numbers from the game's rules (shared package), not marketing figures.
-const ROOM = HOMES.find((h) => h.id === "selfcon")!;
-const SHIFT = employeeRank(0); // a first shift at the logistics yard
-const KEKE_TO_GYM = KEKE_HOME_TO_GYM; // the game's fare, door to door (checked by facts.test.ts)
-const WEEK_END = STARTING_CASH + SHIFT.pay - KEKE_TO_GYM;
-
-const PLACES: { name: string; line: string; img: string; alt: string; clip?: string }[] = [
-  { name: "Mama Ibiere's Bole Spot", line: "Roasted plantain and fish by the keke park, the first errand of your first day.", img: "street-dusk-poster", clip: "street-dusk", alt: "In-game footage: the bole spot beside New Creek Keke Park, with a car passing" },
-  { name: "Creek Market", line: "Buy stock for your stand, or just something to eat.", img: "market-day", alt: "In-game render: Creek Market's rust, green and blue roofs by the creek" },
-  { name: "New Creek Keke Park", line: "Cheap rides across the city. The fare is quoted before you get in.", img: "keke-park", alt: "In-game render: the keke park in New Creek Layout" },
-  { name: "Port Harcourt International Airport", line: "PH Live Air flies to Lagos and Abuja.", img: "airport", alt: "In-game render: the airport terminal and apron from above" },
-  { name: "Okrika Jetty", line: "Boats tied up at the end of the waterfront, the creek wide open beyond.", img: "okrika-jetty", alt: "In-game render: Okrika Jetty at dusk, two boats beside the timber jetty" },
-];
-const MORE_PLACES = ["Riverline Logistics Yard", "Uniport, Choba", "Rivers State University", "Mile One Market", "Isaac Boro Park", "Garden City Mall", "Iron Rivers Gym", "Pulse Lounge", "Garden Crest Estate"];
-
-/** Section parts rise into place once, as the section enters (content is visible without script). */
-function useReveal() {
-  useEffect(() => {
-    const els = [...document.querySelectorAll<HTMLElement>("[data-reveal]")];
-    if (!("IntersectionObserver" in window) || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    document.documentElement.classList.add("reveal-on");
-    const io = new IntersectionObserver(
-      (entries) => {
-        for (const e of entries)
-          if (e.isIntersecting) {
-            e.target.classList.add("in");
-            io.unobserve(e.target);
-          }
-      },
-      { rootMargin: "0px 0px -10% 0px" },
-    );
-    els.forEach((el) => io.observe(el));
-    return () => io.disconnect();
-  }, []);
-}
 
 export default function EntryPage() {
   const router = useRouter();
@@ -59,7 +22,6 @@ export default function EntryPage() {
   const now = useNow();
   const phase: DayPhase = now === null ? "dusk" : dayPhase(now);
   const isNight = night ?? (phase === "night" || phase === "dusk");
-  const [reduced, setReduced] = useState(true);
   // Real, aggregate presence only (the server's count of connected players); nothing shown when it's 0 or unknown.
   const [online, setOnline] = useState<number | null>(null);
   useEffect(() => {
@@ -68,8 +30,6 @@ export default function EntryPage() {
       .then((j: { online?: number } | null) => typeof j?.online === "number" && setOnline(j.online))
       .catch(() => undefined);
   }, []);
-  useEffect(() => setReduced(matchMedia("(prefers-reduced-motion: reduce)").matches), []);
-  useReveal();
 
   useEffect(() => {
     api
@@ -102,8 +62,6 @@ export default function EntryPage() {
           PH<span>Life</span>
         </a>
         <nav aria-label="Page">
-          <a href="#first-week">Your first week</a>
-          <a href="#places">Places</a>
           <button type="button" onClick={() => toAccount("signin")}>
             Sign in
           </button>
@@ -111,7 +69,7 @@ export default function EntryPage() {
       </header>
 
       <main>
-        <section className="w-city" aria-labelledby="hero-title">
+        <section className="w-city" aria-labelledby="hero-title" data-night={isNight || undefined}>
           <LiveCity night={isNight} />
           <div className="w-city-copy">
             <h1 id="hero-title">Make a life in Port Harcourt.</h1>
@@ -183,97 +141,8 @@ export default function EntryPage() {
           </section>
         </section>
 
-        <section className="w-week" id="first-week" aria-labelledby="week-title">
-          {[
-            { clause: "First you get a room.", rows: [[`${ROOM.name}, New Creek Layout`, `${formatNaira(ROOM.weeklyRent)} a week, paid`]], total: STARTING_CASH, state: "Your week starts" },
-            { clause: "Then you take a shift.", rows: [[`${ROOM.name}`, "rent paid"], [`${SHIFT.title} shift, Logistics Yard`, `+${formatNaira(SHIFT.pay)}`]], total: STARTING_CASH + SHIFT.pay, state: "Working" },
-            { clause: "Then you get around.", rows: [[`${SHIFT.title} shift`, `+${formatNaira(SHIFT.pay)}`], ["Keke to Iron Rivers Gym", `−${formatNaira(KEKE_TO_GYM)}`]], total: WEEK_END, state: "Out in the city" },
-            { clause: "Then the week is yours.", rows: [["One shift, one ride, rent paid", ""]], total: WEEK_END, state: "Balance" },
-          ].map((f, i) => (
-            <div key={f.clause} className={`w-field f${i + 1}`} data-reveal>
-              {i === 0 && <h2 id="week-title">Your first week</h2>}
-              <article className="w-card" data-ui aria-label={`${f.state}: ${formatNaira(f.total)}`}>
-                <header>
-                  <span>PHLife Bank</span>
-                  <span>{f.state}</span>
-                </header>
-                <ul>
-                  {f.rows.map(([a, b]) => (
-                    <li key={a}>
-                      <span>{a}</span>
-                      <span className="num">{b}</span>
-                    </li>
-                  ))}
-                </ul>
-                <footer>
-                  <span>Cash</span>
-                  <b className="num">{formatNaira(f.total)}</b>
-                </footer>
-              </article>
-              <p className="w-clause">{f.clause}</p>
-            </div>
-          ))}
-        </section>
-
-        <section className="w-places" id="places" aria-labelledby="places-title">
-          <h2 id="places-title" data-reveal>
-            Places to go
-          </h2>
-          <ul className="w-place-list">
-            {PLACES.map((p) => (
-              <li key={p.name} data-reveal>
-                {p.clip ? (
-                  <video src={`/assets/welcome/${p.clip}.webm`} poster={`/assets/welcome/${p.img}.webp`} aria-label={p.alt} width={960} height={540} muted loop playsInline autoPlay={!reduced} preload="metadata" />
-                ) : (
-                  <img src={`/assets/welcome/${p.img}-800.webp`} alt={p.alt} width={800} height={500} loading="lazy" />
-                )}
-                <h3>{p.name}</h3>
-                <p>{p.line}</p>
-              </li>
-            ))}
-          </ul>
-          <p className="w-more" data-reveal>
-            And {MORE_PLACES.slice(0, -1).join(", ")} and {MORE_PLACES.at(-1)}, across 28 districts. Places marked &ldquo;in-game&rdquo; are the game&apos;s own versions; businesses and characters are fictional.
-          </p>
-        </section>
       </main>
 
-      <footer className="w-foot">
-        <p className="w-foot-name" aria-hidden="true">
-          PHLife
-        </p>
-        <div className="w-foot-row">
-          <ul className="w-foot-reach">
-            <li>
-              <a href="mailto:support@phlife.app">support@phlife.app</a>
-            </li>
-            <li>
-              <a href="/report">Report a problem</a>
-            </li>
-          </ul>
-          <div className="w-foot-links">
-            <div>
-              <b>Play</b>
-              <button type="button" onClick={() => toAccount("signup")}>
-                Create a character
-              </button>
-              <button type="button" onClick={() => toAccount("signin")}>
-                Sign in
-              </button>
-            </div>
-            <div>
-              <b>Legal</b>
-              <a href="/legal/terms">Terms of use</a>
-              <a href="/legal/privacy">Privacy notice</a>
-              <a href="/legal/disclaimer">Game disclaimer</a>
-            </div>
-          </div>
-        </div>
-        <div className="w-foot-legal">
-          <p>Free to play. Naira in PHLife is game money: it has no cash value and can&apos;t be withdrawn. The city is inspired by Port Harcourt; its businesses and characters are fictional.</p>
-          <a href="#hero-title">Back to top</a>
-        </div>
-      </footer>
     </div>
   );
 }

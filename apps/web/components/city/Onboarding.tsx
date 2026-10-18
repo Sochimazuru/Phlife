@@ -201,7 +201,7 @@ export function LifePathPicker({
 
       <fieldset className="lp-block">
         <legend>Your long-term ambition</legend>
-        <p className="hint">Goals shows the milestones for this, measured from what you actually do.</p>
+        <p className="hint">Goals (in the menu at the bottom of the city) shows these milestones, measured from what you actually do, and your first week: your room, first work and first ride.</p>
         <div className="ambitions" role="radiogroup" aria-label="Long-term ambition">
           {AMBITIONS.map((a) => (
             <button type="button" key={a.id} className="ambition" role="radio" aria-checked={finalAmbition === a.id} onClick={() => setAmbition(a.id)}>

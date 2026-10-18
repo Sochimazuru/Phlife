@@ -1210,9 +1210,12 @@ export class WorldView {
           this.corrections += 1;
           this.stopPath("server-correct");
         } else if (this.me) {
-          // Arrival position: applied once the journey presentation ends.
+          // Arrival position: applied once the journey presentation ends. Kept aside, because the ride animation
+          // keeps writing the player's position every frame until journey_end arrives; a frame landing between
+          // the two messages used to leave the player mid-route instead of at the destination.
           this.me.x = m.x;
           this.me.y = m.y;
+          this.arrivalAt = { x: m.x, y: m.y };
         }
         break;
       case "look": {
@@ -1242,6 +1245,7 @@ export class WorldView {
 
   private startJourney(j: JourneyView) {
     this.journey = j;
+    this.arrivalAt = null;
     this.stopPath("journey");
     this.journeyPhase = "";
     if (!this.me) return;
@@ -1266,6 +1270,7 @@ export class WorldView {
     this.rig.recenter();
   }
 
+  private arrivalAt: { x: number; y: number } | null = null;
   private endJourney(notify: boolean) {
     if (!this.journey) return;
     this.journey = null;
@@ -1274,6 +1279,11 @@ export class WorldView {
     this.cruise?.dispose();
     this.cruise = null;
     this.cruiseOn = false;
+    if (this.me && this.arrivalAt) {
+      this.me.x = this.arrivalAt.x;
+      this.me.y = this.arrivalAt.y;
+    }
+    this.arrivalAt = null;
     if (this.me) {
       this.setVehicle(this.me, undefined);
       this.me.avatar.root.visible = true;

@@ -114,6 +114,10 @@ export function SignUpForm({ onDone, onSwitch }: { onDone: (me: Me) => void; onS
         and confirm you&apos;ve read the{" "}
         <a href="/legal/privacy" target="_blank" rel="noopener">
           Privacy notice
+        </a>{" "}
+        and the{" "}
+        <a href="/legal/disclaimer" target="_blank" rel="noopener">
+          Game disclaimer
         </a>
         .
       </p>

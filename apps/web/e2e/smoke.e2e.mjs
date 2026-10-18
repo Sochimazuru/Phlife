@@ -159,12 +159,14 @@ test("PHLife end-to-end", { timeout: 7_200_000 }, async (t) => {
 
     await step(t, "chat reaches the other player and is filtered", async () => {
       await desk.page.getByRole("button", { name: /^Chat/ }).click();
-      await desk.page.fill("#chat-input", "Good evening neighbours");
+      // Unique per run: the room's recent chat survives a server restart, so an earlier run's line can still be there.
+      const hello = `Good evening neighbours ${Date.now().toString(36).slice(-4)}`;
+      await desk.page.fill("#chat-input", hello);
       await desk.page.keyboard.press("Enter");
       await phone.page.getByRole("button", { name: /Chat/ }).click();
-      await phone.page.getByRole("log", { name: "Messages" }).getByText("Good evening neighbours").waitFor({ timeout: 10_000 });
+      await phone.page.getByRole("log", { name: "Messages" }).getByText(hello).waitFor({ timeout: 10_000 });
       // The message also floats as a speech bubble over the sender in the 3D world.
-      await phone.page.locator(".bubble", { hasText: "Good evening neighbours" }).waitFor({ state: "attached", timeout: 10_000 });
+      await phone.page.locator(".bubble", { hasText: hello }).waitFor({ state: "attached", timeout: 10_000 });
       await desk.page.fill("#chat-input", "call 08031234567");
       await desk.page.keyboard.press("Enter");
       await desk.page.getByText(/phone numbers/).first().waitFor({ timeout: 5_000 });

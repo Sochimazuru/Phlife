@@ -1617,7 +1617,8 @@ textarea.input { font: inherit; padding: 10px 12px; border-radius: 12px; border:
 .welcome .w-nav { position: absolute; z-index: 6; top: 0; left: 0; right: 0; pointer-events: none; }
 .welcome .w-nav > * { pointer-events: auto; }
 .w-mark { padding: 8px 12px 9px; background: var(--city-plaster); border-radius: 12px; }
-.welcome .w-nav nav { padding: 4px 4px 4px 18px; border-radius: 999px; background: var(--city-plaster); }
+/* Only the account action is left in the navigation: the Sign in button on its own, as on phones. */
+.welcome .w-nav nav { padding: 0; background: none; }
 .w-city { position: relative; height: max(100dvh, 600px); display: grid; grid-template-columns: minmax(0, 1fr) min(440px, 36vw); grid-template-rows: minmax(0, 1fr) auto; gap: 24px; padding: 96px calc(var(--w-margin) + 64px) 32px var(--w-margin); isolation: isolate; }
 .live-city { position: absolute; inset: 0; z-index: -1; overflow: hidden; background: var(--city-sky); }
 .live-city-poster, .live-city-host { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -1627,15 +1628,6 @@ textarea.input { font: inherit; padding: 10px 12px; border-radius: 12px; border:
 .live-city-host canvas { display: block; }
 .live-city-place { position: absolute; left: 0; top: 0; z-index: 1; pointer-events: none; will-change: transform; }
 .live-city-place > span { display: block; transform: translate(-50%, -100%); padding: 4px 9px 5px; border-radius: 8px; background: var(--city-ink); color: var(--city-cream); font-size: 13px; font-weight: 700; white-space: nowrap; }
-/* City toolbar: one plaster strip on the city view's right edge, under the navigation. The account board's
-   column stops short of it (see .w-city padding), so nothing on the page sits on top of it. */
-.live-city-tools { position: absolute; z-index: 2; right: var(--w-margin); top: 96px; display: flex; flex-direction: column; gap: 2px; padding: 4px; border-radius: 14px; background: var(--city-plaster); box-shadow: 0 0 0 1px rgba(28, 22, 18, 0.1); }
-.live-city-tools button { display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 10px; background: transparent; color: var(--city-ink); cursor: pointer; transition: background-color 140ms ease, transform 120ms var(--ease-out); }
-.live-city-tools button:active { transform: scale(0.94); background: var(--city-cream-2); }
-.live-city-tools button[aria-pressed="true"] { background: var(--city-ink); color: var(--city-cream); }
-.live-city-tools button:focus-visible { outline: 2px solid var(--city-creek); outline-offset: 1px; }
-@media (hover: hover) and (pointer: fine) { .live-city-tools button:hover { background: var(--city-cream-2); } }
-.live-city-tools .sep { height: 1px; margin: 2px 6px; background: rgba(28, 22, 18, 0.14); }
 .live-city-place.covered { visibility: hidden !important; }
 .live-city-hint, .live-city-status { position: absolute; z-index: 2; left: var(--w-margin); top: 104px; margin: 0; padding: 7px 14px; border-radius: 999px; background: rgba(28, 22, 18, 0.82); color: var(--city-cream); font-size: 13px; font-weight: 600; white-space: nowrap; pointer-events: none; }
 .w-city-copy { grid-column: 1; grid-row: 2; align-self: end; justify-self: start; max-width: 540px; padding: 22px 24px 18px; border-radius: 20px; background: var(--city-plaster); }
@@ -1652,8 +1644,9 @@ textarea.input { font: inherit; padding: 10px 12px; border-radius: 12px; border:
   /* Phones and small tablets: the city takes the first two thirds of the screen; the title board overlaps its
      bottom edge and the account board follows, so the city is never covered by text. */
   .w-city { height: auto; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; gap: 0; padding: 0; }
-  .live-city { position: relative; inset: auto; z-index: 0; grid-row: 1; grid-column: 1; height: max(64svh, 380px); }
-  .w-city-copy { grid-row: 2; grid-column: 1; align-self: start; justify-self: stretch; max-width: none; margin: -44px 12px 0; padding: 14px 16px 12px; z-index: 1; position: relative; }
+  .live-city { position: relative; inset: auto; z-index: 0; grid-row: 1; grid-column: 1; height: max(70svh, 420px); }
+  /* The title board floats inside the city strip, along its bottom edge: glass over the city, never half over the page. */
+  .w-city-copy { grid-row: 1; grid-column: 1; align-self: end; justify-self: stretch; max-width: none; margin: 0 12px 12px; padding: 14px 16px 12px; z-index: 1; position: relative; }
   .w-city h1 { font-size: clamp(30px, 8vw, 50px); }
   .w-lead { display: none; }
   .w-city-meta { margin-top: 10px; gap: 8px 12px; }
@@ -1661,7 +1654,7 @@ textarea.input { font: inherit; padding: 10px 12px; border-radius: 12px; border:
   .w-account { grid-row: 3; grid-column: 1; max-height: none; overflow: visible; margin: 12px 0 0; border-radius: 22px 22px 0 0; padding: 22px var(--w-margin) 28px; position: relative; z-index: 2; }
   .live-city-tools { top: 76px; right: 12px; }
   .live-city-tools button { width: 44px; height: 44px; }
-  .live-city-hint, .live-city-status { top: auto; bottom: 56px; }
+  .live-city-hint, .live-city-status { top: 76px; bottom: auto; left: 12px; }
   .welcome .w-nav nav { padding: 0; background: none; }
 }
 @media (max-width: 899px) and (orientation: landscape) and (max-height: 520px) {
@@ -1674,8 +1667,6 @@ textarea.input { font: inherit; padding: 10px 12px; border-radius: 12px; border:
 .live-city-hint .for-touch { display: none; }
 /* Touch screens turn the view with two fingers: no turn buttons there. */
 @media (pointer: coarse) { .live-city-tools .rot { display: none; } }
-/* The entrance scrolls on to the first week, places and footer; the page scrollbar itself is hidden there. */
-html:has(.welcome) { scrollbar-width: none; }
 /* Short desktop screens (e.g. 1024 × 768): the same form, set tighter, so Create account is in view. */
 @media (min-width: 900px) and (max-height: 820px) {
   .w-city { padding-top: 84px; padding-bottom: 20px; gap: 16px; }
@@ -1685,11 +1676,12 @@ html:has(.welcome) { scrollbar-width: none; }
   .w-account .field { gap: 4px; margin-bottom: 10px; }
   .w-account .field input { min-height: 42px; padding-top: 8px; padding-bottom: 8px; }
   .w-account .pw-checks { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 2px 10px; }
-  .w-account .auth-legal { margin-bottom: 10px; }
+  .w-account .auth-legal { margin-bottom: 10px; font-size: 12.5px; line-height: 1.4; }
+  .w-account .hint, .w-account .pw-checks { font-size: 13px; }
+  .w-account .auth-switcher button { min-height: 36px; }
   .w-city-copy { padding: 18px 20px 14px; }
   .w-city h1 { font-size: clamp(34px, 1rem + 2.4vw, 50px); }
 }
-html:has(.welcome)::-webkit-scrollbar { display: none; }
 @media (pointer: coarse) { .live-city-hint .for-touch { display: inline; } .live-city-hint .for-mouse { display: none; } }
 @media (max-width: 899px) and (orientation: landscape) and (max-height: 520px) {
   .live-city { height: 100svh; }
@@ -1703,9 +1695,9 @@ html:has(.welcome)::-webkit-scrollbar { display: none; }
 .welcome .link-btn { color: var(--city-creek); }
 .welcome .field label { font-size: 14px; }
 .welcome .field input { font-size: 16px; }
-.w-account .auth-switcher { background: rgba(28, 22, 18, 0.07); box-shadow: none; }
+.w-account .auth-switcher { background: rgba(28, 22, 18, 0.08); box-shadow: none; }
 .w-account .auth-switcher button[aria-selected="true"] { background: var(--city-ink); color: var(--city-cream); box-shadow: none; }
-.w-account .field input { background: #fbf6ea; }
+.w-account .field input { background: rgba(255, 252, 245, 0.9); }
 .w-account .btn.warm, .w-primary { display: inline-flex; justify-content: center; align-items: center; width: 100%; min-height: 52px; border: 0; border-radius: 999px; background: var(--city-creek); color: #fff; font: 700 16px/1 var(--font); cursor: pointer; transition: background-color 180ms ease, transform 160ms var(--ease-out); }
 .w-account .btn.warm:active, .w-primary:active { transform: scale(0.98); }
 @media (hover: hover) and (pointer: fine) { .w-account .btn.warm:hover, .w-primary:hover { background: var(--city-creek-deep); } }
@@ -1714,72 +1706,17 @@ html:has(.welcome)::-webkit-scrollbar { display: none; }
 .w-wait .spinner { border-color: rgba(28, 22, 18, 0.15); border-top-color: var(--city-creek); }
 .w-wait small { max-width: 30ch; font-size: 14px; }
 
-/* First week: four fields, the same bank card a little further along in each. */
-.w-week { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.w-field { position: relative; min-height: 84svh; padding: 32px 28px 28px; display: grid; grid-template-rows: auto 1fr auto; }
-.w-field.f1 { background: var(--city-rust); color: #fff; }
-.w-field.f2 { background: var(--city-butter); }
-.w-field.f3 { background: var(--city-roof-green); color: #fff; }
-.w-field.f4 { background: var(--city-mint); }
-.w-field h2 { position: absolute; top: 32px; left: 28px; right: 28px; font-size: var(--w-head); line-height: 0.98; }
-.w-card { grid-row: 2; align-self: start; margin-top: max(20svh, 200px); justify-self: center; width: min(260px, 100%); padding: 16px 16px 14px; border-radius: 16px; background: #fffdf7; color: var(--city-ink); font-size: var(--w-small); transition: transform 150ms var(--ease-out); }
-@media (hover: hover) and (pointer: fine) { .w-field:hover .w-card { transform: translateY(-6px); } }
-.w-card header, .w-card footer { display: flex; justify-content: space-between; gap: 8px; font-weight: 700; }
-.w-card header span:last-child { color: var(--city-ink-2); font-weight: 600; }
-.w-card ul { list-style: none; margin: 14px 0; padding: 0; display: grid; gap: 8px; }
-.w-card li { display: flex; justify-content: space-between; gap: 10px; }
-.w-card li span:first-child { color: var(--city-ink-2); }
-.w-card footer { margin: 0 -16px -14px; padding: 12px 16px 14px; border-radius: 0 0 16px 16px; background: #efe7d6; }
-.w-card footer b { font-size: var(--w-lead); font-family: var(--font-display); letter-spacing: -0.02em; }
-.w-clause { grid-row: 3; margin: 0; font: 800 var(--w-lead)/1.1 var(--font-display); letter-spacing: -0.02em; max-width: 12ch; }
 
-/* Places: a list with the game's own renders. */
-.w-places { padding: clamp(64px, 12vh, 140px) var(--w-margin); background: var(--w-ground); }
-.w-places h2 { font-size: var(--w-head); line-height: 0.98; margin-bottom: 40px; }
-.w-place-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 48px 32px; }
-.w-place-list li:nth-child(even) { margin-top: 96px; }
-.w-place-list img, .w-place-list video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; background: var(--city-mint); }
-.w-place-list h3 { font-size: var(--w-lead); line-height: 1.1; margin: 16px 0 6px; letter-spacing: -0.02em; }
-.w-place-list p { margin: 0; max-width: 36em; }
-.w-more { margin: 56px 0 0; max-width: 60ch; }
 
-/* Footer: the name first at full width, then the ways to reach us. */
-.w-foot { background: var(--city-rust); color: #fff; padding: 0 var(--w-margin) 28px; overflow: hidden; }
-.w-foot-name { margin: 0; font: 800 clamp(96px, 24vw, 380px)/0.82 var(--font-display); letter-spacing: -0.06em; padding-top: 0.12em; }
-.w-foot-row { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 32px; margin-top: 72px; }
-.w-foot-reach { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.w-foot-reach a { color: var(--city-butter); font: 800 var(--w-lead)/1.15 var(--font-display); letter-spacing: -0.02em; text-decoration: none; }
-.w-foot-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; font-size: var(--w-body); }
-.w-foot-links div { display: grid; gap: 8px; align-content: start; }
-.w-foot-links a, .w-foot-links button { color: #fff; text-decoration: none; border: 0; background: none; font: inherit; text-align: left; padding: 0; cursor: pointer; min-height: 32px; }
-@media (hover: hover) and (pointer: fine) { .w-foot a:hover, .w-foot-links button:hover { text-decoration: underline; text-underline-offset: 4px; } }
-.w-foot-legal { display: flex; justify-content: space-between; align-items: end; gap: 24px; margin-top: 96px; font-size: var(--w-small); }
-.w-foot-legal p { margin: 0; max-width: 70ch; }
-.w-foot-legal a { color: #fff; white-space: nowrap; }
 
 /* Motion: each section's parts rise in once. The shutter and settle are used by the loading screen's gable. */
 @keyframes w-shutter { from { clip-path: inset(0 0 0 100%); } to { clip-path: inset(0 0 0 0); } }
 @keyframes w-settle { from { transform: scale(1.12); } to { transform: scale(1); } }
-.reveal-on [data-reveal] { opacity: 0; transform: translateY(24px); transition: opacity 600ms var(--ease-out), transform 600ms var(--ease-out); }
-.reveal-on [data-reveal].in { opacity: 1; transform: none; }
-.reveal-on .w-week [data-reveal]:nth-child(2) { transition-delay: 80ms; }
-.reveal-on .w-week [data-reveal]:nth-child(3) { transition-delay: 160ms; }
-.reveal-on .w-week [data-reveal]:nth-child(4) { transition-delay: 240ms; }
 @media (prefers-reduced-motion: reduce) {
-  .live-city-host, .w-daynight button, .w-card { transition: none; }
+  .live-city-host, .w-daynight button { transition: none; }
 }
 
 @media (max-width: 899px) {
-  .w-week { grid-template-columns: minmax(0, 1fr); }
-  .w-field { min-height: 64svh; grid-template-rows: auto auto 1fr; gap: 24px; padding: 28px 20px; }
-  .w-field .w-clause { grid-row: 2; max-width: none; }
-  .w-field .w-card { grid-row: 3; justify-self: start; align-self: start; margin-top: 0; }
-  .w-field h2 { position: static; grid-row: 1; }
-  .w-place-list { grid-template-columns: minmax(0, 1fr); }
-  .w-place-list li:nth-child(even) { margin-top: 0; }
-  .w-foot-row { grid-template-columns: minmax(0, 1fr); }
-  .w-foot-legal { flex-direction: column; align-items: start; }
-  .w-nav nav a { display: none; }
   .welcome .w-nav { padding: 12px; }
 }
 
@@ -1809,3 +1746,83 @@ html:has(.welcome)::-webkit-scrollbar { display: none; }
 }
 .w-account, .cr-panel { scroll-padding-block: 16px 96px; }
 
+/* Goals → Your first week */
+.first-week { margin-bottom: 14px; }
+.first-week .list { padding: 0; margin: 0; }
+.first-week .row { align-items: flex-start; justify-content: flex-start; gap: 10px; }
+.first-week .row .row-main { flex: 1; text-align: left; }
+.fw-tick[data-info] { visibility: hidden; }
+.fw-tick { flex: none; width: 22px; height: 22px; margin-top: 1px; border-radius: 50%; display: grid; place-items: center; box-shadow: inset 0 0 0 2px var(--line-strong); }
+.first-week .row[data-done] .fw-tick { background: var(--city-creek); color: #fff; box-shadow: none; }
+
+/* ---------- Welcome: Liquid Glass (adapted for the web) ----------
+   Only the floating surfaces that matter get glass: the title board, the account board and the city toolbar.
+   The city stays crisp everywhere else. A pale, slightly warm tint carries the type; the backdrop is blurred
+   and saturated so the city's colours come through as light, with a thin bright rim and a soft contact shadow.
+   Fields stay near-opaque so what you type is always easy to read. */
+.welcome {
+  --glass-tint: rgba(250, 246, 238, 0.6);
+  --glass-tint-strong: rgba(250, 246, 238, 0.76);
+  --glass-blur: blur(20px) saturate(1.6) brightness(1.04);
+  --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.8), inset 0 0 0 1px rgba(255, 255, 255, 0.38);
+  --glass-lift: 0 14px 36px -16px rgba(28, 22, 18, 0.34);
+}
+/* At night the same glass, a little denser, so dark streets behind never thin the type. */
+.w-city[data-night] { --glass-tint: rgba(250, 246, 238, 0.72); --glass-tint-strong: rgba(250, 246, 238, 0.84); }
+.welcome :is(.w-account, .w-city-copy, .tools-toggle, .tools-panel, .w-mark) {
+  background: var(--glass-tint);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-rim), var(--glass-lift);
+}
+.welcome .w-account { background: var(--glass-tint-strong); }
+.welcome .w-mark { box-shadow: var(--glass-rim); }
+/* Boards settle in once, from slightly below; the account board's views already cross-fade (.auth-view). */
+@keyframes glass-in { from { opacity: 0; transform: translateY(14px); } }
+.welcome :is(.w-account, .w-city-copy) { animation: glass-in 460ms var(--ease-out) both; }
+.welcome .w-account { animation-delay: 80ms; }
+
+/* City toolbar: a toggle on the city view's right edge under the navigation; the controls slide out of it. */
+.live-city-tools { position: absolute; z-index: 2; right: var(--w-margin); top: 96px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.live-city-tools button { display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 10px; background: transparent; color: var(--city-ink); cursor: pointer; transition: background-color 140ms ease, transform 120ms var(--ease-out); }
+.live-city-tools .tools-toggle { width: 48px; height: 48px; border-radius: 16px; }
+.live-city-tools[data-open] .tools-toggle { border-radius: 16px 16px 8px 8px; }
+.tools-panel { display: flex; flex-direction: column; gap: 2px; padding: 4px; border-radius: 8px 8px 16px 16px; transform-origin: 50% 0; transition: opacity 180ms ease, transform 240ms var(--ease-out), visibility 0s linear 240ms; opacity: 0; transform: translateY(-10px) scaleY(0.6); visibility: hidden; }
+.live-city-tools[data-open] .tools-panel { opacity: 1; transform: none; visibility: visible; transition: opacity 180ms ease, transform 240ms var(--ease-out), visibility 0s; }
+.live-city-tools button:active { transform: scale(0.94); background: rgba(28, 22, 18, 0.1); }
+.live-city-tools button[aria-pressed="true"] { background: var(--city-ink); color: var(--city-cream); }
+.live-city-tools button:focus-visible { outline: 2px solid var(--city-creek); outline-offset: 1px; }
+@media (hover: hover) and (pointer: fine) { .live-city-tools button:hover { background: rgba(255, 255, 255, 0.55); } }
+.tools-panel .sep { height: 1px; margin: 2px 6px; background: rgba(28, 22, 18, 0.14); }
+
+/* Feedback on the remaining entrance controls: short and transform-only. */
+.welcome .w-nav nav button { transition: transform 140ms var(--ease-out), background-color 160ms ease; }
+.welcome .w-nav nav button:active, .w-daynight button:active { transform: scale(0.97); }
+@media (hover: hover) and (pointer: fine) { .welcome .w-nav nav button:hover { background: #2e251f; } .w-daynight button[aria-checked="false"]:hover { background: rgba(28, 22, 18, 0.08); } }
+
+@media (max-width: 899px) {
+  .live-city-tools { top: 76px; right: 12px; }
+  .live-city-tools button { width: 44px; height: 44px; }
+  .live-city-tools .tools-toggle { width: 48px; height: 48px; }
+}
+@media (min-width: 900px) and (max-height: 820px) { .live-city-tools { top: 84px; } }
+/* Touch devices draw the city on a smaller GPU budget: a lighter blur over the moving canvas costs less. */
+@media (pointer: coarse) { .welcome { --glass-blur: blur(12px) saturate(1.5); } }
+/* No backdrop filtering, reduced transparency or more contrast asked for: solid surfaces, same layout. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .welcome { --glass-tint: var(--city-plaster); --glass-tint-strong: var(--city-cream); }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .welcome { --glass-tint: var(--city-plaster); --glass-tint-strong: var(--city-cream); --glass-blur: none; }
+  .welcome :is(.w-account, .w-city-copy, .tools-toggle, .tools-panel) { box-shadow: 0 0 0 1px rgba(28, 22, 18, 0.35); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .welcome :is(.w-account, .w-city-copy) { animation: none; }
+  .tools-panel, .live-city-tools[data-open] .tools-panel { transition: none; transform: none; }
+}
+
+
+/* The entrance never shows a page scrollbar. On desktop the hero is exactly the viewport, so nothing scrolls;
+   on phones the sign-up form below the city still scrolls by touch, wheel and keyboard, with the bar hidden. */
+html:has(.welcome), html:has(.welcome) body { scrollbar-width: none; -ms-overflow-style: none; }
+html:has(.welcome)::-webkit-scrollbar, html:has(.welcome) body::-webkit-scrollbar { display: none; width: 0; height: 0; }

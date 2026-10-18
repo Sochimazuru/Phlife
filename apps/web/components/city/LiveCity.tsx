@@ -1,6 +1,6 @@
 "use client";
 
-import { LocateFixed, Maximize, Minimize, Minus, Plus, RotateCcw, RotateCw } from "lucide-react";
+import { LocateFixed, Maximize, Minimize, Minus, Plus, RotateCcw, RotateCw, SlidersHorizontal, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { VENUES, WORLD, type ServerMessage } from "@phlife/shared";
 import type { WorldView } from "@/game/three/WorldView";
@@ -43,6 +43,7 @@ export function LiveCity({ night, onState }: { night: boolean; onState?: (s: Liv
   const [state, setState] = useState<LiveCityState>("poster");
   const [hint, setHint] = useState(true);
   const [canFullscreen, setCanFullscreen] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   nightRef.current = night;
 
@@ -63,7 +64,7 @@ export function LiveCity({ night, onState }: { night: boolean; onState?: (s: Liv
     if (state !== "ready") return;
     const root = host.current?.parentElement;
     if (!root) return;
-    const boards = () => [...document.querySelectorAll<HTMLElement>(".w-account, .w-city-copy, .live-city-tools, .w-nav > *")].map((e) => e.getBoundingClientRect());
+    const boards = () => [...document.querySelectorAll<HTMLElement>(".w-account, .w-city-copy, .live-city-tools, .live-city-hint, .w-nav > *")].map((e) => e.getBoundingClientRect());
     const t = window.setInterval(() => {
       const covers = boards();
       for (const el of root.querySelectorAll<HTMLElement>(".live-city-place")) {
@@ -160,30 +161,36 @@ export function LiveCity({ night, onState }: { night: boolean; onState?: (s: Liv
       ))}
       {state === "ready" && (
         <>
-          {/* One toolbar anchored to the city view's right edge (below the navigation), not to the page. */}
-          <div className="live-city-tools" role="toolbar" aria-label="City view" aria-orientation="vertical">
-            <button type="button" onClick={() => v?.zoomBy(0.75)} aria-label="Zoom in" title="Zoom in">
-              <Plus size={18} aria-hidden="true" />
+          {/* One toolbar anchored to the city view's right edge (below the navigation), not to the page. Closed it
+              is a single button; open, the controls slide out of it as one strip. Opening it never moves the camera. */}
+          <div className="live-city-tools" data-open={toolsOpen || undefined}>
+            <button type="button" className="tools-toggle" onClick={() => setToolsOpen((o) => !o)} aria-expanded={toolsOpen} aria-controls="city-view-tools" aria-label={toolsOpen ? "Hide city view controls" : "Show city view controls"} title={toolsOpen ? "Hide controls" : "City view controls"}>
+              {toolsOpen ? <X size={18} aria-hidden="true" /> : <SlidersHorizontal size={18} aria-hidden="true" />}
             </button>
-            <button type="button" onClick={() => v?.zoomBy(1.33)} aria-label="Zoom out" title="Zoom out">
-              <Minus size={18} aria-hidden="true" />
-            </button>
-            <span className="sep rot" aria-hidden="true" />
-            <button type="button" className="rot" onClick={() => v?.rotateBy(-30)} aria-label="Turn left" title="Turn left">
-              <RotateCcw size={17} aria-hidden="true" />
-            </button>
-            <button type="button" className="rot" onClick={() => v?.rotateBy(30)} aria-label="Turn right" title="Turn right">
-              <RotateCw size={17} aria-hidden="true" />
-            </button>
-            <span className="sep" aria-hidden="true" />
-            <button type="button" onClick={() => v?.debugLook(HOME_VIEW.x, HOME_VIEW.z, HOME_VIEW.dist, HOME_VIEW.yaw)} aria-label="Back to the opening view" title="Back to the opening view">
-              <LocateFixed size={17} aria-hidden="true" />
-            </button>
-            {canFullscreen && (
-              <button type="button" onClick={toggleFullscreen} aria-label={fullscreen ? "Leave full screen" : "Full screen"} aria-pressed={fullscreen} title={fullscreen ? "Leave full screen" : "Full screen"}>
-                {fullscreen ? <Minimize size={17} aria-hidden="true" /> : <Maximize size={17} aria-hidden="true" />}
+            <div id="city-view-tools" className="tools-panel" role="toolbar" aria-label="City view" aria-orientation="vertical" inert={!toolsOpen} aria-hidden={!toolsOpen}>
+              <button type="button" onClick={() => v?.zoomBy(0.75)} aria-label="Zoom in" title="Zoom in">
+                <Plus size={18} aria-hidden="true" />
               </button>
-            )}
+              <button type="button" onClick={() => v?.zoomBy(1.33)} aria-label="Zoom out" title="Zoom out">
+                <Minus size={18} aria-hidden="true" />
+              </button>
+              <span className="sep rot" aria-hidden="true" />
+              <button type="button" className="rot" onClick={() => v?.rotateBy(-30)} aria-label="Turn left" title="Turn left">
+                <RotateCcw size={17} aria-hidden="true" />
+              </button>
+              <button type="button" className="rot" onClick={() => v?.rotateBy(30)} aria-label="Turn right" title="Turn right">
+                <RotateCw size={17} aria-hidden="true" />
+              </button>
+              <span className="sep" aria-hidden="true" />
+              <button type="button" onClick={() => v?.debugLook(HOME_VIEW.x, HOME_VIEW.z, HOME_VIEW.dist, HOME_VIEW.yaw)} aria-label="Back to the opening view" title="Back to the opening view">
+                <LocateFixed size={17} aria-hidden="true" />
+              </button>
+              {canFullscreen && (
+                <button type="button" onClick={toggleFullscreen} aria-label={fullscreen ? "Leave full screen" : "Full screen"} aria-pressed={fullscreen} title={fullscreen ? "Leave full screen" : "Full screen"}>
+                  {fullscreen ? <Minimize size={17} aria-hidden="true" /> : <Maximize size={17} aria-hidden="true" />}
+                </button>
+              )}
+            </div>
           </div>
           {hint && (
             <p className="live-city-hint" aria-hidden="true">

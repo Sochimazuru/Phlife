@@ -2,7 +2,7 @@
 
 import { Check, ChevronDown, Flag, Gift, Target } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AMBITIONS, LIFE_PATHS, MISSIONS, dailyReward, formatNaira, nextStreak, watDay } from "@phlife/shared";
+import { AMBITIONS, HOMES, KEKE_HOME_TO_GYM, LIFE_PATHS, MISSIONS, STARTER_WORK, VENUES, dailyReward, formatNaira, nextStreak, occupation, watDay, type CharacterDTO } from "@phlife/shared";
 import { Panel } from "@/components/Panel";
 import { api, type AmbitionView } from "@/lib/api";
 import { audio } from "@/lib/audio";
@@ -62,6 +62,7 @@ export function MissionsPanel({ onClose }: { onClose: () => void }) {
   const nextM = amb?.milestones?.find((m) => m.id === amb.next);
   return (
     <Panel title="Goals" subtitle={c.lifePath ? `${LIFE_PATHS.find((p) => p.id === c.lifePath)?.name} path` : undefined} icon={<Target size={20} />} onClose={onClose}>
+      <FirstWeek c={c} />
       {amb?.ambition && !changing ? (
         <section className="amb-card" aria-label="Your ambition">
           <div className="amb-head">
@@ -239,5 +240,50 @@ function GoalRow({ m, have, need, highlight }: { m: (typeof MISSIONS)[number]; h
       </div>
       <span className="goal-reward">{formatNaira(m.reward)}</span>
     </li>
+  );
+}
+
+/**
+ * Your first week (formerly a section of the public homepage): the room you start in, your first work, getting
+ * around and your balance — each line read from your own character, ticked when it's really done. It goes away
+ * once you've worked and taken a ride.
+ */
+function FirstWeek({ c }: { c: CharacterDTO }) {
+  const room = HOMES.find((h) => h.id === c.home);
+  const rentTo = new Date(c.rentPaidUntil).toLocaleDateString("en-NG", { weekday: "short", day: "numeric", month: "short", timeZone: "Africa/Lagos" });
+  const job = occupation(c.xp);
+  const starter = (c.lifePath ? STARTER_WORK[c.lifePath][0] : null) ?? STARTER_WORK.professional[0]!;
+  const starterPlace = VENUES.find((v) => v.id === starter.venue)?.name ?? "the city";
+  const rode = c.stats.rides > 0;
+  if (job && rode) return null;
+  // done: null marks an information line (no tick).
+  const steps: { done: boolean | null; title: string; detail: string }[] = [
+    { done: true, title: room ? `${room.name}, rent paid` : "Your room, rent paid", detail: `Paid until ${rentTo}. Rest there to get your energy back.` },
+    { done: !!job, title: job ? `Working: ${job}` : "Do your first work", detail: job ? "Your first pay is in." : `Suggested for you: ${starterPlace}. ${starter.why.charAt(0).toUpperCase()}${starter.why.slice(1)}. Any job counts.` },
+    { done: rode, title: "Get around", detail: rode ? "You've taken your first ride." : `A keke from home to Iron Rivers Gym is ${formatNaira(KEKE_HOME_TO_GYM)}; the fare is quoted before you get in.` },
+    { done: null, title: `Your balance: ${formatNaira(c.cash)}`, detail: "Game money. Rent comes round every week." },
+  ];
+  return (
+    <section className="first-week" aria-labelledby="first-week-title">
+      <h3 id="first-week-title" className="section-title">
+        Your first week
+      </h3>
+      <ol className="list">
+        {steps.map((s) => (
+          <li key={s.title} className="row" data-done={s.done || undefined}>
+            <span className="fw-tick" aria-hidden="true" data-info={s.done === null || undefined}>
+              {s.done ? <Check size={14} /> : null}
+            </span>
+            <div className="row-main">
+              <b>
+                {s.title}
+                {s.done && <span className="sr-only"> (done)</span>}
+              </b>
+              <small>{s.detail}</small>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
