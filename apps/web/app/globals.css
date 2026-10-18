@@ -898,6 +898,22 @@ button, [role="button"], .chip { touch-action: manipulation; -webkit-user-select
 .adm-gate-card { max-width: 380px; display: grid; justify-items: center; gap: 8px; text-align: center; padding: 28px; border-radius: 20px; background: #151d2c; }
 .adm-gate-card h1 { margin: 6px 0 0; font-size: 22px; color: #fff; }
 .adm-gate-card p { margin: 0 0 8px; color: #94a3b8; font-size: 14px; }
+.adm-signin { width: min(380px, 100%); justify-items: stretch; text-align: left; gap: 12px; }
+.adm-signin > svg, .adm-signin h1, .adm-signin > p { justify-self: center; text-align: center; }
+.adm-field { display: grid; gap: 6px; font-size: 13px; font-weight: 600; color: #cbd5e1; }
+.adm-field input { font: inherit; font-weight: 500; font-size: 16px; color: #f8fafc; background: #0d1421; border: 1px solid #334155; border-radius: 12px; padding: 11px 12px; min-height: 44px; }
+.adm-field input:focus-visible { outline: 2px solid #38bdf8; outline-offset: 1px; border-color: transparent; }
+.adm-error { margin: 0; padding: 9px 12px; border-radius: 10px; background: rgba(239, 68, 68, 0.14); color: #fecaca !important; font-size: 13px !important; }
+.adm-btn.primary { background: #0ea5e9; color: #04121f; border-color: transparent; }
+.adm-btn.primary:disabled { opacity: 0.55; cursor: not-allowed; }
+.adm-btn.wide { width: 100%; justify-content: center; min-height: 44px; }
+.adm-link { justify-self: center; color: #94a3b8; font-size: 13px; }
+.adm-gate-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.adm-signout { margin-top: 4px; }
+.adm-sys { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 0; font-size: 14px; }
+.adm-sys dt { color: var(--ink-500); font-weight: 600; }
+.adm-sys dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 560px) { .adm-sys { grid-template-columns: 1fr; gap: 2px; } .adm-sys dd { margin-bottom: 8px; } }
 @media (max-width: 1080px) {
   .adm { grid-template-columns: 1fr; grid-template-rows: auto 1fr; align-content: start; }
   .adm-side { position: sticky; top: 0; z-index: 2; height: auto; flex-direction: row; align-items: center; padding: 10px 14px; overflow-x: auto; }

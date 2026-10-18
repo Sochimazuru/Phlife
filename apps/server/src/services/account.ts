@@ -7,7 +7,8 @@ import type { Db, Queryable } from "../db/adapter";
 import { getDummyHash, hashPassword, verifyPassword } from "../auth/passwords";
 import { createSession } from "../auth/sessions";
 import { GameError, isUniqueViolation } from "../errors";
-import type { Mailer } from "./mail";
+import { track } from "./analytics";
+import type { MailMessage, Mailer } from "./mail";
 
 export const USERNAME_RE = /^[A-Za-z0-9_]{3,20}$/;
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -151,6 +152,15 @@ export async function setEmail(db: Db, userId: string, input: z.infer<typeof Set
 
 export const RESET_TTL_MS = 30 * 60_000;
 
+const esc = (v: string) => v.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+
+/** The reset email: plain text first, with a simple HTML version of the same words. */
+export function resetEmail(to: string, username: string, link: string): MailMessage {
+  const text = `Hi ${username},\n\nUse this link within 30 minutes to choose a new PHLife password:\n${link}\n\nThe link works once. If you didn't ask for this, you can ignore this email: your password stays the same.\n\nPHLife · support@phlife.app`;
+  const html = `<p>Hi ${esc(username)},</p><p>Use this link within 30 minutes to choose a new PHLife password:</p><p><a href="${esc(link)}">Choose a new password</a></p><p>The link works once. If you didn't ask for this, you can ignore this email: your password stays the same.</p><p style="color:#64748b">PHLife · support@phlife.app</p>`;
+  return { to, subject: "Reset your PHLife password", text, html };
+}
+
 /** Issue a reset token for an account (used by the mailer path and by the operator CLI). */
 export async function issueResetToken(q: Queryable, userId: string): Promise<string> {
   const token = randomBytes(32).toString("base64url");
@@ -160,7 +170,9 @@ export async function issueResetToken(q: Queryable, userId: string): Promise<str
 
 /**
  * "Forgot password": always answers the same way. If mail delivery is configured and an account with an
- * email matches, a one-time link is sent; otherwise nothing happens (and nothing is logged).
+ * email matches, a one-time link is sent; otherwise nothing happens (and nothing is logged). The email goes
+ * out after the answer (never awaited here), so a matching account doesn't answer more slowly than a missing
+ * one; each outcome is counted (mail.sent / mail.failed) without the address, the link or the error text.
  */
 export async function forgot(db: Db, mailer: Mailer, publicBaseUrl: string, input: z.infer<typeof ForgotInput>) {
   if (!mailer.enabled) return { delivery: "unavailable" as const };
@@ -174,11 +186,17 @@ export async function forgot(db: Db, mailer: Mailer, publicBaseUrl: string, inpu
     const [n] = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM password_resets WHERE user_id = $1 AND used_at IS NULL AND expires_at > now()", [u.id]);
     if ((n?.n ?? 0) < 3) {
       const token = await issueResetToken(db, u.id);
-      await mailer.send({
-        to: u.email,
-        subject: "Reset your PHLife password",
-        text: `Hi ${u.username},\n\nUse this link within 30 minutes to choose a new PHLife password:\n${publicBaseUrl}/reset?token=${token}\n\nIf you didn't ask for this, you can ignore this email.`,
-      });
+      const userId = u.id;
+      void mailer
+        .send(resetEmail(u.email, u.username, `${publicBaseUrl}/reset?token=${token}`))
+        .then(
+          () => track(db, "mail.sent", userId, { kind: "reset" }),
+          (err: unknown) => {
+            const code = (err as { code?: unknown; responseCode?: unknown })?.responseCode ?? (err as { code?: unknown })?.code ?? "error";
+            console.warn(`[mail] password reset email failed (${String(code).slice(0, 24)})`);
+            return track(db, "mail.failed", userId, { kind: "reset", code: String(code).slice(0, 24) });
+          },
+        );
     }
   }
   return { delivery: "sent_if_matched" as const };

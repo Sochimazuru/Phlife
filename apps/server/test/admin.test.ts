@@ -143,6 +143,33 @@ describe("dashboard figures", () => {
     await srv.db.query("UPDATE characters SET cash = $2 WHERE user_id = $1", [a.userId, row!.cash]);
   });
 
+  it("health shows what this deployment is, measured now, and says unknown instead of fine", async () => {
+    const admin = await makeAdmin();
+    const h = await admin.client.get<{ system: { game: { env: string; uptimeSeconds: number }; database: { reachable: boolean; pingMs: number; migrations: { applied: number; latest: string }; quota: string }; mail: { configured: boolean; note?: string }; backups: string } }>("/api/admin/health");
+    expect(h.status).toBe(200);
+    const s = h.body.system;
+    expect(s.database).toMatchObject({ reachable: true });
+    expect(s.database.migrations.applied).toBeGreaterThanOrEqual(12);
+    expect(s.database.migrations.latest).toMatch(/^\d+_.+\.sql$/);
+    expect(s.database.quota).toMatch(/Not visible to the app/);
+    expect(s.backups).toMatch(/Not visible to the app/);
+    expect(s.mail.configured).toBe(false);
+    // Nothing secret leaks into it.
+    expect(JSON.stringify(s)).not.toMatch(/postgres:|pglite:|SESSION|secret/i);
+  });
+
+  it("lists the top automatic-reward earners with amounts that match the ledger", async () => {
+    const admin = await makeAdmin();
+    const p = await newPlayer(srv.url);
+    await srv.db.query("UPDATE users SET is_test = false WHERE id = $1", [p.userId]);
+    expect((await p.client.post("/api/actions/claim_daily")).status).toBe(200);
+    const [row] = await srv.db.query<{ delta: number }>("SELECT delta FROM ledger WHERE user_id = $1 AND kind = 'daily.reward'", [p.userId]);
+    const e = await admin.client.get<{ topRewardEarners: { username: string; total: number; entries: number; share: number }[] }>("/api/admin/economy");
+    const mine = e.body.topRewardEarners.find((x) => x.username === p.username);
+    expect(mine).toMatchObject({ total: Number(row!.delta), entries: 1 });
+    expect(mine!.share).toBeGreaterThan(0);
+  });
+
   it("reports test payments separately (NGN) from game money, and labels them as test data", async () => {
     const admin = await makeAdmin();
     const p = await newPlayer(srv.url);

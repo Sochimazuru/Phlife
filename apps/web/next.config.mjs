@@ -41,6 +41,8 @@ const nextConfig = {
     NEXT_PUBLIC_WS_PORT: process.env.NEXT_PUBLIC_WS_PORT || "2567",
     NEXT_PUBLIC_WS_URL: process.env.NEXT_PUBLIC_WS_URL || "",
     NEXT_PUBLIC_ASSET_VERSION: assetVersion,
+    // The commit this web build came from (Render sets RENDER_GIT_COMMIT during builds); shown in the console.
+    NEXT_PUBLIC_BUILD_COMMIT: (process.env.RENDER_GIT_COMMIT || "").slice(0, 7),
   },
   // The browser talks to one origin; Next forwards /api/* to the game server so the
   // session cookie stays first-party.

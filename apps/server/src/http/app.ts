@@ -109,7 +109,7 @@ import {
 } from "../services/jobs";
 import { FinishRunInput, cityboyBoard, finishRun, startRun } from "../services/cityboy";
 import { AcceptInput, ApplyTaskInput, CreateTaskInput, ReviewTaskInput, SubmitTaskInput, TASK_CATEGORIES, TASK_RULES, TaskIdInput, acceptApplicant, applyToTask, cancelTask, createTask, leaveTask, myTasks, reviewTask, submitTask, taskBoard, withdrawApplication } from "../services/tasks";
-import { ClientBatch, RangeInput, activity, audit, auditLog, billing as billingStats, business, economy, features as featureStats, health, ingestClient, overview, toRange, track } from "../services/analytics";
+import { ClientBatch, RangeInput, activity, audit, auditLog, billing as billingStats, business, economy, features as featureStats, health, ingestClient, overview, systemStatus, toRange, track } from "../services/analytics";
 
 /** The slice of the realtime world HTTP services need. */
 export type WorldApi = Pick<World, "presence" | "near" | "atVenue" | "startJourney" | "journeyView" | "skipJourney" | "refreshHome" | "isAtHome">;
@@ -152,6 +152,9 @@ function parse<S extends z.ZodTypeAny>(schema: S, body: unknown): z.infer<S> {
   }
   return r.data;
 }
+
+/** When this server process started (shown in the admin console). */
+const STARTED_AT = Date.now();
 
 export function createApp({ db, config, bus, onlineCount, roomSummary, world = NO_WORLD, payments, mailer }: AppDeps) {
   const mail: Mailer = mailer ?? createMailer(process.env, config.nodeEnv);
@@ -807,7 +810,7 @@ export function createApp({ db, config, bus, onlineCount, roomSummary, world = N
   app.get("/api/admin/billing", requireAdmin, adminView("billing", (req) => billingStats(db, range(req), config.billing.mode, config.billing.enabled)));
   app.get("/api/admin/activity", requireAdmin, adminView("activity", (req) => activity(db, range(req))));
   app.get("/api/admin/business", requireAdmin, adminView("business", (req) => business(db, range(req))));
-  app.get("/api/admin/health", requireAdmin, adminView("health", (req) => health(db, range(req), live())));
+  app.get("/api/admin/health", requireAdmin, adminView("health", async (req) => ({ ...(await health(db, range(req), live())), system: await systemStatus(db, { appEnv: config.appEnv, startedAt: STARTED_AT, mail: { enabled: mail.enabled, reason: mail.reason } }) })));
   app.get(
     "/api/admin/audit",
     requireAdmin,

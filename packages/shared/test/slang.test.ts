@@ -17,4 +17,11 @@ describe("PH talk dictionary", () => {
     expect(phLine("food", 3)).toBe(phLine("food", 3));
     expect(HELP_TOPICS.find((t) => t.id === "ph-talk")!.a).toContain("Wida: what's up?");
   });
+  it("uses every supplied term in at least one line of dialogue (in context, not just the glossary)", () => {
+    const said = Object.values(PH_DIALOGUE).flat().join(" ").toLowerCase();
+    for (const t of PH_SLANG) {
+      const forms = t.term.split(" / ").map((f) => f.toLowerCase());
+      expect(forms.some((f) => new RegExp(`(^|[^a-z])${f.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z]|$)`).test(said)), t.term).toBe(true);
+    }
+  });
 });

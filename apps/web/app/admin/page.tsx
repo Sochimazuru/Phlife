@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Activity, BarChart3, Briefcase, CreditCard, Flag, Gauge, HeartPulse, LayoutDashboard, Megaphone, RefreshCw, ScrollText, ShieldAlert } from "lucide-react";
+import { Activity, BarChart3, Briefcase, CreditCard, Flag, Gauge, HeartPulse, LayoutDashboard, LogOut, Megaphone, RefreshCw, ScrollText, ShieldAlert, ShieldCheck } from "lucide-react";
+import { api } from "@/lib/api";
 
 // PHLife admin console — read-only analytics. Every request is authorised on the server (role = admin);
 // this page only renders what the API returns and shows nothing to other accounts.
@@ -27,6 +28,93 @@ const PRESETS = [
 ] as const;
 
 type Gate = { state: "checking" } | { state: "denied"; reason: "signin" | "forbidden" } | { state: "ok"; username: string };
+
+/** Ask the server who this session is. The role is only ever decided there (403 = signed in, not an admin). */
+async function checkAdmin(): Promise<Gate> {
+  const r = await fetch("/api/admin/me").catch(() => null);
+  if (r?.status === 200) {
+    const b = (await r.json()) as { user: { username: string } };
+    return { state: "ok", username: b.user.username };
+  }
+  return { state: "denied", reason: r?.status === 403 ? "forbidden" : "signin" };
+}
+
+/**
+ * The console's own sign-in: the same account sign-in as the game (same rate limit, same HttpOnly session
+ * cookie), followed by the server's admin check. There is no admin registration and no client-side role.
+ */
+function AdminSignIn({ reason, onGate }: { reason: "signin" | "forbidden"; onGate: (g: Gate) => void }) {
+  const [identifier, setIdentifier] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await api.login(identifier.trim(), password);
+      setPassword("");
+      onGate(await checkAdmin());
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't sign in. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const signOut = async () => {
+    setBusy(true);
+    await api.logout().catch(() => null);
+    setBusy(false);
+    onGate({ state: "denied", reason: "signin" });
+  };
+  if (reason === "forbidden")
+    return (
+      <main className="adm-gate">
+        <div className="adm-gate-card">
+          <ShieldAlert size={28} aria-hidden="true" />
+          <h1>Admins only</h1>
+          <p>This account doesn&apos;t have access to the PHLife console. Sign out to use an administrator account.</p>
+          <div className="adm-gate-actions">
+            <button type="button" className="adm-btn primary" onClick={() => void signOut()} disabled={busy}>
+              Sign out
+            </button>
+            <a className="adm-btn" href="/">
+              Back to PHLife
+            </a>
+          </div>
+        </div>
+      </main>
+    );
+  return (
+    <main className="adm-gate">
+      <form className="adm-gate-card adm-signin" onSubmit={(e) => void submit(e)} aria-labelledby="adm-signin-title" aria-busy={busy}>
+        <ShieldCheck size={28} aria-hidden="true" />
+        <h1 id="adm-signin-title">PHLife Console</h1>
+        <p>Sign in with an administrator account.</p>
+        <label className="adm-field">
+          <span>Username or email</span>
+          <input name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required value={identifier} onChange={(e) => setIdentifier(e.target.value)} />
+        </label>
+        <label className="adm-field">
+          <span>Password</span>
+          <input name="password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+        </label>
+        {error && (
+          <p className="adm-error" role="alert">
+            {error}
+          </p>
+        )}
+        <button type="submit" className="adm-btn primary wide" disabled={busy || !identifier.trim() || !password}>
+          {busy ? "Signing in…" : "Sign in"}
+        </button>
+        <a className="adm-link" href="/">
+          Back to PHLife
+        </a>
+      </form>
+    </main>
+  );
+}
 type Load<T> = { state: "loading" } | { state: "error"; message: string } | { state: "ready"; data: T; section: Section };
 
 const fmt = new Intl.NumberFormat("en-NG");
@@ -47,10 +135,7 @@ export default function AdminPage() {
   const [includeTest, setIncludeTest] = useState(false);
 
   useEffect(() => {
-    fetch("/api/admin/me")
-      .then((r) => (r.status === 200 ? r.json() : Promise.reject(r.status)))
-      .then((b: { user: { username: string } }) => setGate({ state: "ok", username: b.user.username }))
-      .catch((status) => setGate({ state: "denied", reason: status === 403 ? "forbidden" : "signin" }));
+    void checkAdmin().then(setGate);
   }, []);
 
   const range = useMemo(() => {
@@ -79,19 +164,7 @@ export default function AdminPage() {
   }, [fetchSection]);
 
   if (gate.state === "checking") return <main className="adm-gate" role="status">Checking access…</main>;
-  if (gate.state === "denied")
-    return (
-      <main className="adm-gate">
-        <div className="adm-gate-card">
-          <ShieldAlert size={28} aria-hidden="true" />
-          <h1>{gate.reason === "forbidden" ? "Admins only" : "Sign in as an administrator"}</h1>
-          <p>{gate.reason === "forbidden" ? "This account doesn't have access to the PHLife console." : "Sign in with an administrator account to view analytics."}</p>
-          <a className="adm-btn" href="/">
-            Go to PHLife
-          </a>
-        </div>
-      </main>
-    );
+  if (gate.state === "denied") return <AdminSignIn reason={gate.reason} onGate={setGate} />;
 
   const title = SECTIONS.find((s) => s.id === section)!.label;
   return (
@@ -111,6 +184,17 @@ export default function AdminPage() {
         <p className="adm-who">
           Signed in as <b>{gate.username}</b> · read-only
         </p>
+        <button
+          type="button"
+          className="adm-nav adm-signout"
+          onClick={() => {
+            // Ends the session on the server (the cookie is cleared and the session row deleted).
+            void api.logout().finally(() => setGate({ state: "denied", reason: "signin" }));
+          }}
+        >
+          <LogOut size={17} aria-hidden="true" />
+          Sign out
+        </button>
       </aside>
       <main className="adm-main">
         <header className="adm-head">
@@ -389,6 +473,7 @@ interface EconomyData {
   byKind: { kind: string; credited: number; spent: number; entries: number }[];
   transfers: { count: number; volume: number; senders: number; recipients: number; rejected: { code: string; count: number }[] };
   reconciliation: { checked: number; mismatched: number };
+  topRewardEarners?: { username: string; total: number; entries: number; share: number | null; test: boolean }[];
   daily: { day: string; credited: number; spent: number }[];
 }
 function Economy({ d }: { d: EconomyData }) {
@@ -418,6 +503,19 @@ function Economy({ d }: { d: EconomyData }) {
       </div>
       <Card title="Flows by ledger kind" source="ledger" wide>
         <Table rows={d.byKind} cols={[{ h: "Kind", v: (r) => <code>{r.kind}</code> }, { h: "Credited", v: (r) => naira(r.credited), num: true }, { h: "Spent", v: (r) => naira(r.spent), num: true }, { h: "Entries", v: (r) => num(r.entries), num: true }]} />
+      </Card>
+      <Card title="Top automatic-reward earners" source="ledger">
+        <p className="adm-note">Daily check-ins, goal rewards and Cityboy payouts in this range. One account taking a large share can mean a farming loop.</p>
+        <Table
+          rows={d.topRewardEarners ?? []}
+          empty="No automatic rewards in this range."
+          cols={[
+            { h: "Player", v: (r) => (r.test ? `${r.username} (test)` : r.username) },
+            { h: "Rewards", v: (r) => naira(r.total), num: true },
+            { h: "Entries", v: (r) => num(r.entries), num: true },
+            { h: "Share", v: (r) => pct(r.share), num: true },
+          ]}
+        />
       </Card>
       <Card title="Rejected transfers" source="server">
         <Table rows={d.transfers.rejected} empty="No rejected transfers in this range." cols={[{ h: "Reason", v: (r) => <code>{r.code}</code> }, { h: "Count", v: (r) => num(r.count), num: true }]} />
@@ -537,16 +635,54 @@ interface HealthData {
   disconnects: number;
   clientReconnects: number;
   apiErrors: number;
+  mail?: { sent: number; failed: number };
   errorCodes: { code: string; count: number }[];
   clientFaults: { kind: string; count: number }[];
   faultDevices?: { kind: string; quality: string | null; gpu: string | null; touch: boolean; mp: number | null; count: number }[];
   loadedDevices?: { quality: string | null; gpu: string | null; touch: boolean; count: number; avgSecs: number | null }[];
+  system?: {
+    game: { env: string; commit: string | null; startedAt: string; uptimeSeconds: number; node: string };
+    database: { kind: string; reachable: boolean; pingMs: number | null; sizeMb: number | null; migrations: { applied: number | null; latest: string | null }; quota: string };
+    mail: { configured: boolean; note?: string };
+    backups: string;
+  };
   rides: { cancelled: number; stuck: number };
   flights: { missed: number; cancelled: number };
+}
+const uptime = (s: number) => (s < 3600 ? `${Math.round(s / 60)} min` : s < 172_800 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86_400)} days`);
+function System({ s, sent, failed }: { s: NonNullable<HealthData["system"]>; sent: number; failed: number }) {
+  const web = process.env.NEXT_PUBLIC_BUILD_COMMIT || null;
+  return (
+    <Card title="This deployment" source="server" wide>
+      <dl className="adm-sys">
+        <dt>Environment</dt>
+        <dd>{s.game.env}</dd>
+        <dt>Game service</dt>
+        <dd>
+          {s.game.commit ? <code>{s.game.commit}</code> : "commit unknown (not set by the host)"} · up {uptime(s.game.uptimeSeconds)} · Node {s.game.node}
+        </dd>
+        <dt>Web service</dt>
+        <dd>{web ? <code>{web}</code> : "commit unknown (not set at build time)"}{web && s.game.commit && web !== s.game.commit ? " · differs from the game service" : ""}</dd>
+        <dt>Database</dt>
+        <dd>
+          {s.database.reachable ? `${s.database.kind === "pg" ? "PostgreSQL" : "PGlite (local)"} · ${s.database.pingMs} ms` : "Not reachable"}
+          {s.database.sizeMb != null ? ` · ${num(s.database.sizeMb)} MB` : ""} · migrations {num(s.database.migrations.applied)}
+          {s.database.migrations.latest ? ` (latest ${s.database.migrations.latest.replace(/\.sql$/, "")})` : ""}
+        </dd>
+        <dt>Database quota</dt>
+        <dd>{s.database.quota}</dd>
+        <dt>Backups</dt>
+        <dd>{s.backups}</dd>
+        <dt>Account email</dt>
+        <dd>{s.mail.configured ? `Configured · ${num(sent)} sent, ${num(failed)} failed in this range` : `Not configured: ${s.mail.note}`}</dd>
+      </dl>
+    </Card>
+  );
 }
 function Health({ d }: { d: HealthData }) {
   return (
     <>
+      {d.system && <System s={d.system} sent={d.mail?.sent ?? 0} failed={d.mail?.failed ?? 0} />}
       <div className="adm-grid">
         <Stat label="Online now" value={num(d.onlineNow)} hint={`${d.rooms.length} rooms`} source="live" />
         <Stat label="World connections" value={num(d.connections)} hint={`${num(d.disconnects)} disconnects`} source="server" />

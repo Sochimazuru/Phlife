@@ -57,6 +57,16 @@ export const PH_DIALOGUE = {
   calm: ["Chillax, e go better.", "E don pass. Die it."],
   hard: ["Sea rough this week, but we go manage.", "Na hard work, no be selina."],
   fun: ["After shift we go jollof for Pulse.", "Free villa for Garden Crest? That one na bobo juice."],
+  street: [
+    "Who goes? Abobi, na you dey knock?",
+    "Caprison? Talk am again, the keke too loud.",
+    "Hear the odour for the junction before we move.",
+    "That bani for the fabric stall sabi her work.",
+    "No follow that manchi go anywhere, e no good.",
+    "You dey capping careless, face the matter.",
+    "You too dey cap cap, make we work.",
+    "Stop jonz for work, Oga dey look.",
+  ],
 } as const;
 
 export type DialogueSituation = keyof typeof PH_DIALOGUE;

@@ -29,6 +29,8 @@ const SERVER_EVENTS = {
   "activity.done": "world",
   "bank.transfer_rejected": "economy",
   "api.error": "health",
+  "mail.sent": "health",
+  "mail.failed": "health",
 } as const;
 export type ServerEvent = keyof typeof SERVER_EVENTS;
 
@@ -311,6 +313,15 @@ export async function economy(db: Queryable, r: Range) {
       WHERE l.balance_after IS NOT NULL`,
     [],
   );
+  // Unusual reward activity: who collected the most from automatic rewards (daily check-in, goals, Cityboy)
+  // in the range, with their share of all such rewards, so a farming loop stands out.
+  const rewards = await db.query<{ username: string; total: string; entries: number; is_test: boolean }>(
+    `SELECT u.username, sum(l.delta)::bigint AS total, count(*)::int AS entries, u.is_test FROM ledger l JOIN users u ON u.id = l.user_id
+      WHERE l.kind IN ('daily.reward', 'mission.reward', 'cityboy.reward') AND l.created_at >= $1 AND l.created_at < $2${realOnly(r, "l.user_id")}
+      GROUP BY u.username, u.is_test ORDER BY 2 DESC LIMIT 10`,
+    p,
+  );
+  const rewardTotal = await one(db, `SELECT coalesce(sum(delta), 0)::bigint AS total FROM ledger WHERE kind IN ('daily.reward', 'mission.reward', 'cityboy.reward') AND created_at >= $1 AND created_at < $2${realOnly(r, "user_id")}`, p);
   const daily = await db.query<{ day: string; credited: string; spent: string }>(
     `SELECT to_char(date_trunc('day', created_at), 'YYYY-MM-DD') AS day, coalesce(sum(delta) FILTER (WHERE delta > 0), 0)::bigint AS credited, coalesce(-sum(delta) FILTER (WHERE delta < 0), 0)::bigint AS spent FROM ledger WHERE created_at >= $1 AND created_at < $2${realOnly(r, "user_id")} GROUP BY 1 ORDER BY 1`,
     p,
@@ -325,6 +336,7 @@ export async function economy(db: Queryable, r: Range) {
     byKind: byKind.map((k) => ({ kind: k.kind, credited: n(k.credited), spent: n(k.spent), entries: n(k.entries) })),
     transfers: { count: n(xfer.count), volume: n(xfer.volume), senders: n(xfer.senders), recipients: n(xfer.recipients), rejected: rejected.map((x) => ({ code: x.code, count: n(x.n) })) },
     reconciliation: { checked: n(rec.checked), mismatched: n(rec.mismatched) },
+    topRewardEarners: rewards.map((x) => ({ username: x.username, total: n(x.total), entries: n(x.entries), share: n(rewardTotal.total) > 0 ? n(x.total) / n(rewardTotal.total) : null, test: !!x.is_test })),
     daily: daily.map((d) => ({ day: d.day, credited: n(d.credited), spent: n(d.spent) })),
   };
 }
@@ -394,11 +406,31 @@ export async function business(db: Queryable, r: Range) {
   };
 }
 
+/**
+ * What this deployment is and whether its parts answer, measured now. Anything the app can't see (database
+ * quota, backups, mail delivery failures) is reported as unknown with where to look, never as fine.
+ */
+export async function systemStatus(db: Queryable & { kind: "pglite" | "pg" }, opts: { appEnv: string; startedAt: number; mail: { enabled: boolean; reason?: string } }) {
+  const t0 = performance.now();
+  let ok = true;
+  await db.query("SELECT 1").catch(() => (ok = false));
+  const pingMs = Math.round((performance.now() - t0) * 10) / 10;
+  const mig = await one(db, "SELECT count(*)::int AS applied, max(version) AS latest FROM schema_migrations", []).catch(() => ({ applied: null, latest: null }));
+  const size = db.kind === "pg" ? await one(db, "SELECT pg_database_size(current_database())::bigint AS bytes", []).catch(() => ({ bytes: null })) : { bytes: null };
+  const commit = (process.env.RENDER_GIT_COMMIT ?? "").slice(0, 7) || null;
+  return {
+    game: { env: opts.appEnv, commit, startedAt: new Date(opts.startedAt).toISOString(), uptimeSeconds: Math.round((Date.now() - opts.startedAt) / 1000), node: process.version },
+    database: { kind: db.kind, reachable: ok, pingMs: ok ? pingMs : null, sizeMb: size.bytes == null ? null : Math.round(Number(size.bytes) / 1048576), migrations: { applied: mig.applied == null ? null : n(mig.applied), latest: (mig.latest as string | null) ?? null }, quota: "Not visible to the app: see the Supabase project's usage page." },
+    mail: opts.mail.enabled ? { configured: true } : { configured: false, note: opts.mail.reason ?? "Outgoing email isn't set up." },
+    backups: "Not visible to the app: see the Supabase project's backups page.",
+  };
+}
+
 /** World and system health. */
 export async function health(db: Queryable, r: Range, live: { online: number; rooms: { id: string; players: number }[] }) {
   const p = [r.from, r.to];
   const counts = await db.query<{ name: string; n: number }>(
-    "SELECT name, count(*)::int AS n FROM analytics_events WHERE name IN ('ws.connect', 'ws.disconnect', 'client.reconnect', 'api.error') AND created_at >= $1 AND created_at < $2 GROUP BY 1",
+    "SELECT name, count(*)::int AS n FROM analytics_events WHERE name IN ('ws.connect', 'ws.disconnect', 'client.reconnect', 'api.error', 'mail.sent', 'mail.failed') AND created_at >= $1 AND created_at < $2 GROUP BY 1",
     p,
   );
   const errors = await db.query<{ code: string; n: number }>(
@@ -430,6 +462,7 @@ export async function health(db: Queryable, r: Range, live: { online: number; ro
     disconnects: c("ws.disconnect"),
     clientReconnects: c("client.reconnect"),
     apiErrors: c("api.error"),
+    mail: { sent: c("mail.sent"), failed: c("mail.failed") },
     errorCodes: errors.map((e) => ({ code: e.code, count: n(e.n) })),
     clientFaults: client.map((e) => ({ kind: e.kind, count: n(e.n) })),
     faultDevices: devices.map((e) => ({ kind: e.kind, quality: e.quality, gpu: e.gpu, touch: e.touch === "1", mp: e.mp === null ? null : Number(e.mp), count: n(e.n) })),

@@ -22,11 +22,24 @@ const DOCS: Record<string, Doc> = {
   },
   privacy: {
     title: "Privacy notice",
-    updated: "17 October 2026",
+    updated: "19 October 2026",
     sections: [
-      { h: "What we collect", p: ["Your username and display name (public), your email address (private, used for account recovery), a hashed password and, if you set one, a hashed wallet PIN. Your game progress: character, money, items, homes and activity.", "Messages you send in chat and direct messages, so they can be delivered and moderated. Basic usage events (for example which features are used) to improve the game and keep it secure."] },
+      { h: "What we collect", p: ["Your username and display name (public), your email address (private, used for account recovery), a hashed password and, if you set one, a hashed wallet PIN. Your game progress: character, money, items, homes and activity. When you sign up, we record the time you confirmed you're 18 or older.", "Messages you send in chat and direct messages, so they can be delivered and moderated. Basic usage events (for example which features are used) to improve the game and keep it secure."] },
       { h: "What other players see", p: ["Your public name, appearance, public titles and, only if you choose to list it, your home's type and district. Never your email address or account details. You choose who can message you and who can visit your home in Settings → Privacy."] },
       { h: "Reports", p: ["If you send a problem or security report, we store what you enter, a salted hash of your IP address (to prevent abuse) and, only if you tick the box, your browser and screen size. Reports are never published; security reports are visible only to authorised staff."] },
+      {
+        h: "Cookies and storage on your device",
+        p: [
+          "PHLife sets one cookie, phlife_session. It keeps you signed in for up to 30 days, is removed when you sign out, can't be read by the page's scripts and is only ever sent to PHLife. It's essential: the game can't work without it. There are no advertising, analytics or third-party cookies.",
+          "Your browser's storage also keeps a few things on your own device, which never identify you: your settings (theme, wallpaper, camera and graphics choices), sound and on-screen control preferences, the last camera view, a coarse note of your device's graphics (so a crashed load can retry with lighter graphics) and, for the current tab only, a place link someone shared with you. Clearing your browser's site data removes them.",
+        ],
+      },
+      {
+        h: "Who processes your data",
+        p: [
+          "PHLife runs on Render (game and web servers in Frankfurt, Germany) and stores accounts and game data in a Supabase PostgreSQL database in the European Union. Email to and from support@phlife.app, and password-reset emails once they're switched on, go through Zoho Mail's EU service. They process data only to run PHLife.",
+        ],
+      },
       { h: "What we don't do", p: ["We don't sell your data and don't show third-party advertising networks. In-game billboards are game content, not tracking."] },
       { h: "Your choices", p: [`You can change your privacy settings at any time. To ask about your data or request deletion of your account, email ${SUPPORT_EMAIL} from your account's email address.`] },
     ],
