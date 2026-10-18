@@ -40,6 +40,7 @@ import { JourneyOverlay } from "./city/JourneyOverlay";
 import { MapApp } from "./city/MapApp";
 import { LifePathPicker } from "./city/Onboarding";
 import { EducationApp, EventsApp, MarketApp, Phone } from "./city/PhoneApps";
+import { NotificationsApp } from "./city/NotificationsApp";
 import { SettingsApp } from "./city/SettingsApp";
 import { HelpApp, Tour } from "./city/HelpApp";
 import { AdsApp, GistApp } from "./city/AdsGist";
@@ -122,6 +123,8 @@ interface WorldLike {
   photo?(): string | null;
   setInterfaceTheme?(t: "light" | "dark"): void;
   setNightMode?(mode: "auto" | "dark" | "light"): void;
+  centreMapOnMe?(): void;
+  zoomToCluster?(key: string): void;
   setPlayerAds?(ads: import("@/lib/api").LiveAd[]): void;
   boardNow?(slot: number): { player: import("@/lib/api").LiveAd | null; title: string; line: string; advertiser: string } | null;
   qualityTier?: "low" | "medium" | "high";
@@ -222,6 +225,9 @@ export function GameShell() {
   const [touch, setTouch] = useState(false);
   const [dms, setDms] = useState<IncomingDm[]>([]);
   const [dmUnread, setDmUnread] = useState(0);
+  // Notification centre: the server's unread count, and a counter that makes an open inbox reload.
+  const [noticeUnread, setNoticeUnread] = useState(0);
+  const [noticeRefresh, setNoticeRefresh] = useState(0);
   const [dmWith, setDmWith] = useState<{ userId: string; name: string } | null>(null);
   const [chatTab, setChatTab] = useState<"nearby" | "direct">("nearby");
   const [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null);
@@ -296,6 +302,16 @@ export function GameShell() {
               if (notifyRef.current.messages !== false) toast("info", `${m.fromName}: ${m.text.length > 60 ? `${m.text.slice(0, 60)}…` : m.text}`);
             }
             audio.play("message");
+          } else if (m.t === "notice") {
+            setNoticeUnread(m.unread);
+            setNoticeRefresh((x) => x + 1);
+            // Your own actions (a shift, a Cityboy run, an arrival) and messages already show their own toast.
+            const own = m.n.kind === "dm" || m.n.kind === "shift.paid" || m.n.kind === "cityboy.reward" || m.n.kind.endsWith(".arrived");
+            if (!own && (m.n.category === "system" || notifyRef.current[m.n.category] !== false)) toast(m.n.category === "money" ? "success" : "info", m.n.body ? `${m.n.title}. ${m.n.body}` : m.n.title);
+            if (m.n.category === "money") {
+              audio.play("message");
+              void api.character().then((r) => setCharacter(r.character)).catch(() => undefined);
+            }
           } else if (m.t === "journey_end") {
             audio.play("arrive");
             toast("success", m.message);
@@ -311,6 +327,7 @@ export function GameShell() {
           serverOffsetMs: () => offsetRef.current,
           onReady: () => setWorldReady(true),
           onFootstep: () => audio.play("footstep"),
+          onHorn: () => audio.play("horn"),
           quality: ui.value.graphics,
           cameraMode: ui.value.camera,
           onSlow: (q: "low" | "medium" | "high") => toast("info", `The city is running slowly on this device. Graphics: ${q[0]!.toUpperCase()}${q.slice(1)} (Settings → Gameplay) would be smoother.`),
@@ -449,6 +466,15 @@ export function GameShell() {
       .settings()
       .then((r) => (notifyRef.current = r.settings.notify as Record<string, boolean>))
       .catch(() => undefined);
+    // Unread state survives a reload: the inbox count and unread direct messages come from the server.
+    void api
+      .notifications()
+      .then((r) => setNoticeUnread(r.unread))
+      .catch(() => undefined);
+    void api
+      .dmInbox()
+      .then((r) => setDmUnread(r.threads.reduce((s, t) => s + t.unread, 0)))
+      .catch(() => undefined);
     let last = ui.value;
     const off = ui.subscribe(() => {
       const v = ui.value;
@@ -563,6 +589,34 @@ export function GameShell() {
     if (!new URLSearchParams(location.search).has("debug")) return;
     const id = setInterval(() => setDebug(worldRef.current?.debugInfo() ?? "world not ready"), 250);
     return () => clearInterval(id);
+  }, []);
+
+  // The camera toolbar sits below the HUD's right-hand column (status, notifications, wallet, alerts), whose
+  // height changes with what it shows; measure it so the toolbar never rolls out over the wallet.
+  useEffect(() => {
+    const root = document.documentElement;
+    let col: Element | null = null;
+    const measure = () => {
+      col = document.querySelector(".hud-right");
+      root.style.setProperty("--hud-right-bottom", `${Math.round(col ? col.getBoundingClientRect().bottom : 64)}px`);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    const attach = () => {
+      ro.disconnect();
+      const el = document.querySelector(".hud-right");
+      if (el) ro.observe(el);
+      measure();
+    };
+    attach();
+    window.addEventListener("resize", measure);
+    const t = window.setInterval(attach, 2000); // the HUD remounts (map open/close)
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", measure);
+      window.clearInterval(t);
+      root.style.removeProperty("--hud-right-bottom");
+    };
   }, []);
 
   // Movement and camera input pause while a panel is open (furnish placement keeps the camera).
@@ -766,6 +820,12 @@ export function GameShell() {
     setPhoneApp("chat");
     setPanel("phone");
   };
+  /** Where a notification leads: the conversation, the bank, People, Jobs or the game it came from. */
+  const openNoticeLink = (link: { app: string; detail?: string }, name?: string) => {
+    if (link.app === "chat" && link.detail) return openDirect({ userId: link.detail, name: name ?? "" });
+    setPhoneApp(link.app);
+    setPanel("phone");
+  };
   const openSettings = (section: SettingsSection | null) => {
     setSettingsSection(section);
     setPhoneApp("settings");
@@ -811,6 +871,8 @@ export function GameShell() {
   const renderApp = (id: string) => {
     const c = closePhone;
     switch (id) {
+      case "notifications":
+        return <NotificationsApp onClose={c} onUnread={setNoticeUnread} refresh={noticeRefresh} onOpen={openNoticeLink} />;
       case "wallet":
         return <WalletPanel returnedOrder={topupReturn} onClose={c} />;
       case "bank":
@@ -919,18 +981,49 @@ export function GameShell() {
     }
   };
 
+  // On the map, a drag that starts on a place pin pans the map (a tap still opens the place). With pins
+  // everywhere on a small screen, most drags start on one; the pin used to swallow them.
+  const pinDrag = useRef<{ id: number; x: number; y: number; type: string; primary: boolean; target: Element } | null>(null);
+  const pinPointerDown = (e: React.PointerEvent) => {
+    const t = e.target as Element;
+    pinDrag.current = panel === "map" && t.closest(".anchor") ? { id: e.pointerId, x: e.clientX, y: e.clientY, type: e.pointerType, primary: e.isPrimary, target: t } : null;
+  };
+  const pinPointerMove = (e: React.PointerEvent) => {
+    const d = pinDrag.current;
+    if (!d || d.id !== e.pointerId || Math.hypot(e.clientX - d.x, e.clientY - d.y) < 10) return;
+    pinDrag.current = null;
+    const canvas = hostRef.current?.querySelector("canvas");
+    if (!canvas) return;
+    try {
+      d.target.releasePointerCapture?.(d.id);
+    } catch {
+      // not captured
+    }
+    const init = { pointerId: d.id, pointerType: d.type, isPrimary: d.primary, button: 0, buttons: 1, bubbles: true, cancelable: true };
+    canvas.dispatchEvent(new PointerEvent("pointerdown", { ...init, clientX: d.x, clientY: d.y }));
+    canvas.dispatchEvent(new PointerEvent("pointermove", { ...init, clientX: e.clientX, clientY: e.clientY }));
+  };
+  const pinPointerEnd = (e: React.PointerEvent) => {
+    if (pinDrag.current?.id === e.pointerId) pinDrag.current = null;
+  };
+
   return (
     <main className="game-root">
       <h1 className="sr-only">PHLife — Port Harcourt</h1>
       <div ref={hostRef} className="game-canvas" aria-label="Game world. Use arrow keys or WASD to walk, tap the map to walk there, drag to look around." role="application" />
 
       {show3dOverlay && (
-        <div className="world-overlay" aria-hidden={panel !== null}>
+        <div className="world-overlay" aria-hidden={panel !== null} onPointerDownCapture={pinPointerDown} onPointerMoveCapture={pinPointerMove} onPointerUpCapture={pinPointerEnd} onPointerCancelCapture={pinPointerEnd}>
           {(!indoors || panel === "map") &&
             VENUES.filter((v) => panel !== "map" || (mapLabels && (mapCat === "all" || v.category === mapCat))).map((v) => (
-              <div key={`${v.id}:${panel === "map"}`} className={`anchor vmarker${near?.id === v.id ? " active" : ""}${venueAccess(v).kind === "construction" ? " construction" : ""}`} ref={anchor(`venue:${v.id}`, panel === "map" ? undefined : 170)}>
+              <div key={`${v.id}:${panel === "map"}`} className={`anchor vmarker${near?.id === v.id ? " active" : ""}${venueAccess(v).kind === "construction" ? " construction" : ""}${panel === "map" && mapPick?.startsWith(`${v.id}#`) ? " picked" : ""}`} ref={anchor(`venue:${v.id}`, panel === "map" ? undefined : 170)}>
                 <button
-                  onClick={() => (panel === "map" ? setMapPick(`${v.id}#${Date.now()}`) : near?.id === v.id ? enter(v) : walkToVenue(v.id))}
+                  onClick={(e) => {
+                    if (panel !== "map") return near?.id === v.id ? enter(v) : walkToVenue(v.id);
+                    // A grouped pin (it shows a count) zooms in to separate its places; a single pin opens its card.
+                    if ((e.currentTarget.parentElement as HTMLElement | null)?.dataset.cluster) return worldRef.current?.zoomToCluster?.(`venue:${v.id}`);
+                    setMapPick(`${v.id}#${Date.now()}`);
+                  }}
                   aria-label={panel === "map" ? `Show ${v.name}` : near?.id === v.id ? `Enter ${v.name}` : `Walk to ${v.name}`}
                 >
                   <span className="ic" style={{ background: v.color }}>
@@ -940,6 +1033,17 @@ export function GameShell() {
                 </button>
               </div>
             ))}
+          {panel === "map" && (
+            <div className="anchor me-pin" ref={anchor("me:pin")}>
+              <button type="button" onClick={() => worldRef.current?.centreMapOnMe?.()} aria-label="You are here. Centre the map on you." data-testid="me-pin">
+                <span className="me-dir" aria-hidden="true" />
+                <span className="me-head" style={{ background: character.appearance.skin }} aria-hidden="true">
+                  <span className="me-hair" style={{ background: character.appearance.hairColor ?? "#111" }} />
+                </span>
+                <span className="me-lbl">You</span>
+              </button>
+            </div>
+          )}
           {panel === "map" &&
             mapLabels &&
             mapCat === "billboards" &&
@@ -1027,7 +1131,7 @@ export function GameShell() {
         </pre>
       )}
 
-      {panel !== "map" && <Hud status={status} online={players.length + (status === "online" ? 1 : 0)} place={placeLabel} onOpenMe={() => openPanel("me")} onOpenWallet={() => openPanel("wallet")} />}
+      {panel !== "map" && <Hud status={status} online={players.length + (status === "online" ? 1 : 0)} place={placeLabel} onOpenMe={() => openPanel("me")} onOpenWallet={() => openPanel("wallet")} notices={noticeUnread} onOpenNotices={() => openNoticeLink({ app: "notifications" })} />}
       <Toasts />
 
       {mode === "3d" && ready && !panel && !journey && !controlsHidden && (
@@ -1303,7 +1407,7 @@ export function GameShell() {
           }}
         />
       )}
-      {panel === "phone" && <Phone app={phoneApp} badges={{ missions: claimable, chat: unread + dmUnread }} renderApp={renderApp} onOpen={openApp} onHome={() => (audio.play("select"), setPhoneApp(null))} onClose={closePhone} onVenue={(v) => fromPhone(() => walkToVenue(v))} />}
+      {panel === "phone" && <Phone app={phoneApp} badges={{ missions: claimable, chat: unread + dmUnread, notifications: noticeUnread }} renderApp={renderApp} onOpen={openApp} onHome={() => (audio.play("select"), setPhoneApp(null))} onClose={closePhone} onVenue={(v) => fromPhone(() => walkToVenue(v))} />}
       {panel === "missions" && <MissionsPanel onClose={close} />}
       {panel === "bag" && <BagPanel onClose={close} onWardrobe={() => setPanel("venue:home")} onFurnish={atHome ? () => setPanel("furnish") : undefined} />}
       {panel === "me" && (

@@ -107,6 +107,8 @@ export interface WorldBridge {
   onPlacement?(state: PlacementState | null): void;
   /** Standing at one of the doors given to setDoors (your home, a neighbour you're visiting), or none. */
   onDoor?(key: string | null): void;
+  /** A vehicle held up by the local player sounded its horn (already rate-limited). */
+  onHorn?(): void;
   /** One footstep (about every 1.6 m walked; never per frame, never while travelling or in map view). */
   onFootstep?(): void;
   /** Graphics tier chosen in Settings (null = not chosen: use the recommended tier for this device). */
@@ -151,6 +153,8 @@ interface Actor {
 const LOCAL_SPEED = MOVE_SPEED * 0.92; // stay safely under the server's limit
 export type { Quality } from "./quality";
 
+/** Clustering keeps the more important places on top: landmarks (tier A) before others. */
+const TIER_RANK: Record<string, number> = { A: 0, B: 1, C: 2 };
 const CITY_LIMITS: CameraLimits = { minDist: 16, maxDist: 260, bounds: { x0: -10, z0: -10, x1: MAP_W + 10, z1: MAP_H } };
 const VEHICLE_MODEL: Record<string, [string, number]> = {
   keke: ["pf.keke", 0],
@@ -354,6 +358,14 @@ export class WorldView {
 
     // Billboard pins (map view only, when the Billboards filter is on).
     WORLD.billboards.forEach((b, i) => this.anchorPositions.set(`board:${i}`, () => (this.mapView ? new THREE.Vector3(b.x, (b.height ?? 4.2) + 5, b.z) : null)));
+    // The player's own marker on the map: at the character's real position (map view only).
+    this.anchorPositions.set("me:pin", () => {
+      if (!this.mapView || !this.me) return null;
+      if (this.interior && this.spaceDoor) return new THREE.Vector3(this.spaceDoor.x, 3, this.spaceDoor.z);
+      if (this.interior) return null;
+      const r = this.me.vehicle && this.me.veh ? this.me.vehicle.position : this.me.avatar.root.position;
+      return new THREE.Vector3(r.x, 2.2, r.z);
+    });
     // Venue markers are anchored above each venue building (outdoors only).
     for (const v of VENUES) this.anchorPositions.set(`venue:${v.id}`, () => (this.space.id === "city" || this.mapView ? new THREE.Vector3(v.marker.x, v.marker.y, v.marker.z) : null));
 
@@ -548,7 +560,9 @@ export class WorldView {
 
   setControlsEnabled(on: boolean) {
     this.controlsEnabled = on;
-    this.rig.enabled = on || this.placement !== null;
+    // Movement pauses behind panels, but the map is a panel whose whole point is the camera: it keeps drag,
+    // pinch and wheel. (Opening the map used to switch the camera off too, so only its buttons zoomed.)
+    this.rig.enabled = on || this.placement !== null || this.mapView !== null;
     if (!on) {
       this.stopPath("panel-opened");
       this.keys.clear();
@@ -735,6 +749,7 @@ export class WorldView {
   enterMapMode(insets: { right?: number; bottom?: number } = {}) {
     if (this.mapView) return;
     this.mapView = { saved: this.rig.saveView(), indoors: !!this.interior };
+    this.rig.enabled = true;
     if (this.interior) {
       this.interior.group.visible = false;
       for (const o of this.outdoor) o.visible = true;
@@ -758,9 +773,53 @@ export class WorldView {
    */
   setMapInsets(insets: { right?: number; bottom?: number } = {}) {
     if (!this.mapView) return;
+    const before = this.mapFrame(this.mapInsets);
+    const after = this.mapFrame(insets);
     this.mapInsets = insets;
-    this.applyMapFrame(this.mapFrame(insets));
+    this.applyMapFrame(after);
+    // Keep what you were looking at in the middle of the part of the screen that is now free. If the view was
+    // still the whole-city fit, refit for the new space (closing the list used to leave the city squeezed into
+    // the top of the screen over a band of mainland green).
+    const t = this.rig.target;
+    const wasFit = Math.abs(this.rig.dist - before.dist) < before.dist * 0.04 && Math.hypot(t.x - before.cx, t.z - before.cz) < 12;
+    if (wasFit) this.rig.flyTo(after.cx, after.cz, after.dist);
+    else this.rig.flyTo(t.x + (after.cx - before.cx), t.z + (after.cz - before.cz));
   }
+  /** The camera target that shows ground point (x, z) at the centre of the area left free by the map panel. */
+  private freeAreaTarget(x: number, z: number, dist: number) {
+    const cam = this.rig.camera;
+    const el = this.renderer.domElement;
+    const fr = Math.min(0.6, Math.max(0, (this.mapInsets.right ?? 0) / Math.max(1, el.clientWidth)));
+    const fb = Math.min(0.6, Math.max(0, (this.mapInsets.bottom ?? 0) / Math.max(1, el.clientHeight)));
+    const viewH = 2 * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2) * dist * Math.sin(THREE.MathUtils.degToRad(this.rig.pitchOverride ?? 72));
+    const { forward, right } = this.rig.groundAxes();
+    // Move the target down-screen (and right) by half the covered fraction, so the point rises into view.
+    const down = (viewH * fb) / 2;
+    const side = (viewH * cam.aspect * fr) / 2;
+    return { x: x - forward.x * down + right.x * side, z: z - forward.z * down + right.z * side };
+  }
+  /** Map mode: ease to the player (the "you" marker's action). */
+  centreMapOnMe() {
+    if (!this.mapView || !this.me) return;
+    const p = this.me.avatar.root.position;
+    const d = Math.min(this.rig.dist, 260);
+    const c = this.freeAreaTarget(p.x, p.z, d);
+    this.rig.flyTo(c.x, c.z, d);
+  }
+  /** Map mode: zoom into a cluster of place pins so they separate. */
+  zoomToCluster(key: string) {
+    const members = this.clusters.get(key);
+    if (!this.mapView || !members?.length) return;
+    let x = 0;
+    let z = 0;
+    for (const m of members) {
+      x += m.x;
+      z += m.z;
+    }
+    this.rig.flyTo(x / members.length, z / members.length, Math.max(70, this.rig.dist * 0.42));
+  }
+  /** Place-pin clusters of the last frame, by representative anchor key (world positions of every member). */
+  private clusters = new Map<string, { x: number; z: number }[]>();
   private mapInsets: { right?: number; bottom?: number } = {};
 
   /** Where the camera must look from so the whole map (plus a margin) fits the part of the screen left free. */
@@ -798,7 +857,10 @@ export class WorldView {
   /** Map mode: frame a destination and preview the road route to it from where you are. */
   previewDestination(x: number, z: number) {
     if (!this.mapView) return;
-    this.rig.flyTo(x, z, 160);
+    // Put the place in the middle of the part of the screen the Places panel leaves free (it used to sit at
+    // the screen's centre, which on a phone is right under the open place card).
+    const c = this.freeAreaTarget(x, z, 160);
+    this.rig.flyTo(c.x, c.z, 160);
     this.routeLine?.removeFromParent();
     this.routeLine = null;
     const me = this.lastCityPos();
@@ -828,6 +890,7 @@ export class WorldView {
     if (!this.mapView) return;
     const { saved, indoors } = this.mapView;
     this.mapView = null;
+    this.rig.enabled = this.controlsEnabled || this.placement !== null;
     this.routeLine?.removeFromParent();
     this.routeLine = null;
     this.rig.pitchOverride = null;
@@ -912,6 +975,16 @@ export class WorldView {
     return out;
   }
 
+  /** Diagnostics (?debug=1): the character's on-screen position (px), for checking the map's "you" marker. */
+  debugProjectMe() {
+    if (!this.me) return null;
+    const v = this.me.avatar.root.position.clone().setY(2.2).project(this.rig.camera);
+    return [((v.x + 1) / 2) * this.host.clientWidth, ((1 - v.y) / 2) * this.host.clientHeight];
+  }
+  /** Diagnostics (?debug=1): traffic state, for checks of stopping, horns and overlaps. */
+  debugTraffic() {
+    return this.traffic.stats();
+  }
   debugCamera() {
     const c = this.rig.camera.position;
     const t = this.rig.target;
@@ -1514,7 +1587,14 @@ export class WorldView {
     this.updateLights();
     if (this.space.id === "city" || this.mapView) {
       this.water.update(dt);
-      this.traffic.update(dt);
+      // Vehicles stop for players standing in their lane (and the local player gets a horn if they stay).
+      const people: { x: number; z: number }[] = [];
+      let mePt: { x: number; z: number } | null = null;
+      if (this.space.id === "city" && !this.journey) {
+        if (this.me) people.push((mePt = { x: this.me.avatar.root.position.x, z: this.me.avatar.root.position.z }));
+        for (const a of this.others.values()) if (!a.vehicle) people.push({ x: a.avatar.root.position.x, z: a.avatar.root.position.z });
+      }
+      this.traffic.update(dt, { people, me: mePt, onHorn: () => this.bridge.onHorn?.() });
       this.ambient.update(dt, this.rig.target);
       this.airport.update(dt, this.night, this.rig.target, this.debugAirportS !== null ? this.debugAirportS * 1000 : this.serverNow());
       this.structures.update(dt);
@@ -1558,7 +1638,9 @@ export class WorldView {
       this.marker.visible = false;
     }
     const walker = { x: me.x, y: me.y, path: this.path };
-    const r = advance(walker, dir, realDt * 1000, speed, this.nav);
+    // Outdoors, moving vehicles are solid too (the walk grid only holds buildings, walls and fixed props).
+    const solid = this.space.id === "city" ? (x: number, y: number) => this.traffic.occupied(pxToM(x), pxToM(y), 0.3) : undefined;
+    const r = advance(walker, dir, realDt * 1000, speed, this.nav, solid);
     this.path = walker.path;
     if (r.arrived) this.lastStop = "arrived";
     if (r.blocked) this.lastStop = "blocked";
@@ -1758,7 +1840,7 @@ export class WorldView {
     const w = this.host.clientWidth;
     const h = this.host.clientHeight;
     const v = new THREE.Vector3();
-    for (const [, a] of this.anchors) {
+    for (const [key, a] of this.anchors) {
       const p = a.pos();
       let visible = false;
       if (p) {
@@ -1766,9 +1848,17 @@ export class WorldView {
         v.copy(p).project(cam);
         visible = !tooFar && v.z < 1 && v.x > -1.1 && v.x < 1.1 && v.y > -1.1 && v.y < 1.2;
       }
-      const sx = Math.round(((v.x + 1) / 2) * w);
-      const sy = Math.round(((1 - v.y) / 2) * h);
+      let sx = Math.round(((v.x + 1) / 2) * w);
+      let sy = Math.round(((1 - v.y) / 2) * h);
       if (visible && a.minY && sy < a.minY) visible = false;
+      // Your own map marker never leaves the screen: off view, it waits at the nearest edge (tap it to go back).
+      if (key === "me:pin" && p && !visible && v.z < 1) {
+        const edge = sx < 28 || sx > w - 28 || sy < 90 || sy > h - 28;
+        sx = Math.min(w - 28, Math.max(28, sx));
+        sy = Math.min(h - 28, Math.max(90, sy));
+        visible = true;
+        if ((a.el.dataset.edge === "1") !== edge) a.el.dataset.edge = edge ? "1" : "0";
+      } else if (key === "me:pin" && a.el.dataset.edge === "1") a.el.dataset.edge = "0";
       if (visible !== a.shown) {
         a.shown = visible;
         a.el.style.visibility = visible ? "visible" : "hidden";
@@ -1783,6 +1873,55 @@ export class WorldView {
       if (a.far !== far) {
         a.far = far;
         a.el.dataset.far = far;
+      }
+      // The player's own map marker turns with them (relative to the camera, so "up" on screen is ahead).
+      if (key === "me:pin" && this.me) a.el.style.setProperty("--heading", `${Math.round(THREE.MathUtils.radToDeg(this.rig.yaw - this.me.avatar.root.rotation.y))}deg`);
+    }
+    this.clusterPins();
+  }
+
+  /**
+   * Map mode: place pins closer than a finger's width on screen are grouped under the most important of them,
+   * which shows a count; tapping it zooms in until they separate. Outside the map nothing is grouped. The
+   * player's own marker is never part of a group.
+   */
+  private clusterPins() {
+    const R = 40;
+    const pins: { key: string; a: Anchor; rank: number }[] = [];
+    for (const [key, a] of this.anchors) if (key.startsWith("venue:")) pins.push({ key, a, rank: TIER_RANK[VENUES.find((v) => `venue:${v.id}` === key)?.tier ?? "C"] ?? 3 });
+    const reset = () => {
+      for (const { a } of pins) {
+        if (a.el.dataset.cluster) delete a.el.dataset.cluster;
+        if (a.el.dataset.grouped) {
+          delete a.el.dataset.grouped;
+          if (a.shown) a.el.style.visibility = "visible";
+        }
+      }
+      this.clusters.clear();
+    };
+    if (!this.mapView) return reset();
+    const shown = pins.filter((p) => p.a.shown && p.a.x !== undefined).sort((p, q) => p.rank - q.rank);
+    const reps: { key: string; a: Anchor; members: Anchor[] }[] = [];
+    for (const p of shown) {
+      const rep = reps.find((r) => Math.hypot(r.a.x! - p.a.x!, r.a.y! - p.a.y!) < R);
+      if (rep) rep.members.push(p.a);
+      else reps.push({ key: p.key, a: p.a, members: [] });
+    }
+    this.clusters.clear();
+    for (const r of reps) {
+      const n = r.members.length + 1;
+      if (n > 1) r.a.el.dataset.cluster = String(n);
+      else if (r.a.el.dataset.cluster) delete r.a.el.dataset.cluster;
+      if (r.a.el.dataset.grouped) {
+        delete r.a.el.dataset.grouped;
+        r.a.el.style.visibility = "visible";
+      }
+      const pts = [r.a, ...r.members].map((m) => m.pos()).filter((p): p is THREE.Vector3 => !!p).map((p) => ({ x: p.x, z: p.z }));
+      this.clusters.set(r.key, pts);
+      for (const m of r.members) {
+        m.el.dataset.grouped = "1";
+        m.el.style.visibility = "hidden";
+        if (m.el.dataset.cluster) delete m.el.dataset.cluster;
       }
     }
   }

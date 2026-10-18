@@ -8,6 +8,8 @@ export interface BusEvents {
   chatted: [{ userId: string }];
   dm: [{ to: string; from: string; fromName: string; text: string; at: string; id: string }];
   visitors: [{ ownerId: string }];
+  /** New notifications may exist for this user (sent after the request that created them finished). */
+  notices: [{ userId: string }];
 }
 
 export class Bus extends EventEmitter<BusEvents> {}

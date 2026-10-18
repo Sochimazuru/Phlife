@@ -1,5 +1,6 @@
 // Every economic action a player can take. Clients send only the action name and ids; amounts,
 // eligibility and effects are computed here, inside one transaction holding the character row lock.
+import { notify } from "./notifications";
 import {
   DATA_BUNDLE,
   DECOR,
@@ -125,9 +126,10 @@ export const ACTIONS = {
     addMood(c, -3);
     const before = employeeRank(c.xpEmployee).title;
     spendNeeds(c, SHIFT.energy, SHIFT.fullness);
-    await post(q, c, pay, "job.pay", null, { rank: before });
+    const ledgerId = await post(q, c, pay, "job.pay", null, { rank: before });
     c.xpEmployee += SHIFT.xp;
     c.stats.shifts += 1;
+    await notify(q, c.userId, { category: "jobs", kind: "shift.paid", title: `Shift paid: +${formatNaira(pay)}`, body: `Logistics Yard, as ${before}.`, link: { app: "bank" }, amount: pay, key: `ledger:${ledgerId}` });
     setCooldown(c, "shift", now + SHIFT.cooldownMs);
     const after = employeeRank(c.xpEmployee).title;
     return { message: `Shift done at the yard: +${formatNaira(pay)}.${after !== before ? ` Promoted to ${after}!` : ""}` };

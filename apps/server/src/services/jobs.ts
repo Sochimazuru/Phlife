@@ -2,6 +2,7 @@
 // publishes vacancies at a public venue, others apply with a CV snapshot plus their real in-game record
 // (skills, ranks, followers — computed here, never typed in), the owner shortlists/rejects/accepts, and an
 // accepted applicant can work paid shifts at the company's venue. Pay comes from the game economy, capped.
+import { notify } from "./notifications";
 import { VENUES, filterChat, formatNaira, skillLevel, SKILLS, clampNeed, workTitles, type CharacterDTO } from "@phlife/shared";
 import { z } from "zod";
 import type { Db, Queryable } from "../db/adapter";
@@ -285,6 +286,9 @@ export async function decide(db: Db, userId: string, input: z.infer<typeof Decid
     if (input.status === "accepted") {
       await q.query("INSERT INTO employments (user_id, vacancy_id) VALUES ($1, $2) ON CONFLICT DO NOTHING", [a.applicant_id, a.vacancy_id]);
     }
+    const [v] = await q.query<{ title: string; company: string }>("SELECT v.title, c.name AS company FROM vacancies v JOIN companies c ON c.id = v.company_id WHERE v.id = $1", [a.vacancy_id]);
+    const said = input.status === "accepted" ? "You're hired" : input.status === "shortlisted" ? "You've been shortlisted" : "Your application wasn't successful";
+    await notify(q, String(a.applicant_id), { category: "jobs", kind: `application.${input.status}`, title: `${said}: ${v?.title ?? "a job"}`, body: v?.company ?? "", link: { app: "jobs" }, key: `app:${String(a.id)}:${input.status}` });
     return { message: input.status === "accepted" ? "Hired! They can now work shifts at your company." : `Marked ${input.status}.` };
   });
 }
@@ -313,7 +317,10 @@ export async function companyShift(db: Db, world: { atVenue(userId: string, venu
       c.fullness = clampNeed(c.fullness - SHIFT.fullness);
       addMood(c, -3);
       const pay = Number(job.pay);
-      if (pay > 0) await post(q, c, pay, "company.pay", null, { vacancy: input.vacancyId });
+      if (pay > 0) {
+        const ledgerId = await post(q, c, pay, "company.pay", null, { vacancy: input.vacancyId });
+        await notify(q, c.userId, { category: "jobs", kind: "shift.paid", title: `Shift paid: +${formatNaira(pay)}`, body: `${String(job.title)} at ${String(job.company)}.`, link: { app: "bank" }, amount: pay, key: `ledger:${ledgerId}` });
+      }
       c.xpEmployee += 8;
       c.stats.shifts += 1;
       setCooldown(c, `job:${input.vacancyId}`, now + SHIFT.cooldownMin * 60_000);

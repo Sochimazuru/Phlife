@@ -31,12 +31,14 @@ export const WALLPAPERS = [
 ] as const;
 export type WallpaperId = (typeof WALLPAPERS)[number]["id"];
 
-export const NOTIFY_KEYS = ["messages", "social", "jobs", "trips", "system"] as const;
+export const NOTIFY_KEYS = ["money", "messages", "social", "jobs", "games", "trips", "system"] as const;
 export type NotifyKey = (typeof NOTIFY_KEYS)[number];
 export const NOTIFY_LABELS: Record<NotifyKey, { label: string; hint: string }> = {
+  money: { label: "Money received", hint: "When game money arrives in your PHLife Bank account." },
   messages: { label: "Direct messages", hint: "A toast when someone messages you." },
   social: { label: "Friends", hint: "Friend requests and accepted requests." },
-  jobs: { label: "Jobs and tasks", hint: "Applications and task updates." },
+  jobs: { label: "Jobs and tasks", hint: "Shifts paid, applications and task updates." },
+  games: { label: "Games", hint: "Cityboy rewards." },
   trips: { label: "Trips", hint: "Arrivals and boarding reminders." },
   system: { label: "Important notices", hint: "Account and safety messages. Always shown." },
 };

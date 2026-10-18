@@ -506,6 +506,30 @@ describe("world data", () => {
   });
 });
 
+describe("starter home", () => {
+  it("a new player's room has a bed, a gas cooker that cooks, a toilet and basin, a table and chair, given once", async () => {
+    const a = await joinAs(srv, undefined, { home: true });
+    expect(a.welcome.space.id).toBe(`home:${a.userId}`);
+    const def = INTERIORS.home_selfcon!;
+    expect(def.items.some((i) => i.model === "fur.bedSingle")).toBe(true);
+    const items = (await a.client.get<{ furniture: { id: number; itemId: string; model: string; x: number; z: number; rot: number }[] }>("/api/furniture")).body.furniture;
+    expect(items.map((f) => f.itemId).sort()).toEqual(["basin", "dining_chair", "stove", "table", "toilet"]);
+    // Every piece sits where the placement rules allow (inside the walls, clear of the door, spots and each other).
+    for (const f of items) expect(placementProblem(def, items.filter((o) => o.id !== f.id), f), f.itemId).toBeNull();
+    // The cooker is the real one: Cook works without buying anything.
+    await srv.db.query("UPDATE characters SET fullness = 30 WHERE user_id = $1", [a.userId]);
+    const cooked = await a.client.post<{ character: CharacterDTO }>("/api/furniture/use", { id: items.find((f) => f.itemId === "stove")!.id });
+    expect(cooked.status, JSON.stringify(cooked.body)).toBe(200);
+    expect(cooked.body.character.fullness).toBe(70);
+    // Leaving and coming back doesn't add a second set.
+    a.conn.ws.close();
+    const again = await connect(srv, a.client);
+    await again.wait("welcome");
+    expect((await a.client.get<{ furniture: unknown[] }>("/api/furniture")).body.furniture).toHaveLength(5);
+    again.ws.close();
+  });
+});
+
 describe("home appliances and furniture", () => {
   it("places tabletop and wall items correctly, uses appliances, applies rest bonuses, refuses unaffordable buys", async () => {
     const a = await joinAs(srv, undefined, { home: true });
@@ -513,9 +537,12 @@ describe("home appliances and furniture", () => {
     // Can't afford a double-door fridge on starting cash (₦15,000).
     expect((await a.client.post("/api/furniture/buy", { itemId: "fridge_large" })).body).toMatchObject({ error: { code: "insufficient_funds" } });
     await setCash(a.userId, 1_000_000);
-    for (const itemId of ["counter", "kettle", "stove", "aircon", "bed_double"]) expect((await a.client.post("/api/furniture/buy", { itemId })).status).toBe(200);
+    for (const itemId of ["counter", "kettle", "aircon", "bed_double"]) expect((await a.client.post("/api/furniture/buy", { itemId })).status).toBe(200);
 
-    const placed: { model: string; x: number; z: number; rot: number }[] = [];
+    // The room already has the starter amenities; this test needs the floor, so everything but the cooker is stored.
+    for (const f of (await a.client.get<{ furniture: { id: number; itemId: string }[] }>("/api/furniture")).body.furniture)
+      if (f.itemId !== "stove") expect((await a.client.post("/api/furniture/remove", { id: f.id })).status).toBe(200);
+    const placed: { model: string; x: number; z: number; rot: number }[] = (await a.client.get<{ furniture: { model: string; x: number; z: number; rot: number }[] }>("/api/furniture")).body.furniture.map(({ model, x, z, rot }) => ({ model, x, z, rot }));
     const spot = (itemId: string) => {
       const model = furnitureById(itemId)!.model;
       for (let z = 1; z < def.d - 1; z += 0.25) for (let x = 1; x < def.w - 1; x += 0.25) if (!placementProblem(def, placed, { model, x, z, rot: 0 })) return { x, z };
@@ -537,8 +564,9 @@ describe("home appliances and furniture", () => {
     // Air-con must be on a wall.
     expect((await a.client.post("/api/furniture/place", { itemId: "aircon", x: def.w / 2, z: def.d / 2 - 0.5, rot: 0 })).body).toMatchObject({ error: { code: "bad_spot" } });
     await place("aircon");
-    const stove = await place("stove");
     await place("bed_double");
+    // The cooker is the starter one (every room comes with it).
+    const stove = (await a.client.get<{ furniture: { id: number; itemId: string }[] }>("/api/furniture")).body.furniture.find((f) => f.itemId === "stove")!;
 
     // Cooking: ₦600 of ingredients, +40 fullness, hourly cooldown.
     await srv.db.query("UPDATE characters SET fullness = 30 WHERE user_id = $1", [a.userId]);

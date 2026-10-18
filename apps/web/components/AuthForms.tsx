@@ -187,8 +187,9 @@ export function SignInForm({ onDone, onSwitch, onForgot }: { onDone: (me: Me) =>
   );
 }
 
-export function ForgotForm({ onBack }: { onBack: () => void }) {
+export function ForgotForm({ onBack, onDone }: { onBack: () => void; onDone?: (me: Me) => void }) {
   const id = useId();
+  const [withCode, setWithCode] = useState(false);
   const [identifier, setIdentifier] = useState("");
   const [available, setAvailable] = useState<boolean | null>(null);
   const [done, setDone] = useState<string | null>(null);
@@ -213,6 +214,16 @@ export function ForgotForm({ onBack }: { onBack: () => void }) {
     }
   }
 
+  if (withCode) return <RecoveryCodeForm onBack={() => setWithCode(false)} onDone={onDone} />;
+  const codeLink = (
+    <p className="auth-switch">
+      Have a recovery code?{" "}
+      <button type="button" className="link-btn" onClick={() => setWithCode(true)}>
+        Use it here
+      </button>
+    </p>
+  );
+
   if (available === false)
     return (
       <div className="auth-form" role="region" aria-label="Password recovery">
@@ -223,6 +234,7 @@ export function ForgotForm({ onBack }: { onBack: () => void }) {
         <button type="button" className="btn secondary block" onClick={onBack}>
           Back to sign in
         </button>
+        {codeLink}
       </div>
     );
 
@@ -252,9 +264,73 @@ export function ForgotForm({ onBack }: { onBack: () => void }) {
           </button>
         </>
       )}
+      {codeLink}
       <p className="auth-switch">
         <button type="button" className="link-btn" onClick={onBack}>
           Back to sign in
+        </button>
+      </p>
+    </form>
+  );
+}
+
+/** Accounts without an email recover with a one-time code (given when the account was created). */
+function RecoveryCodeForm({ onBack, onDone }: { onBack: () => void; onDone?: (me: Me) => void }) {
+  const ids = { u: useId(), c: useId(), p: useId() };
+  const [username, setUsername] = useState("");
+  const [code, setCode] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [left, setLeft] = useState<number | null>(null);
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!username.trim() || code.trim().length < 16 || !password) return setError("Enter your username, the recovery code and a new password.");
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await api.recoverWithCode(username.trim(), code.trim(), password);
+      setLeft(r.codesLeft);
+      onDone?.({ user: r.user, hasCharacter: r.hasCharacter });
+    } catch (err) {
+      setError(message(err));
+      setBusy(false);
+    }
+  }
+  return (
+    <form onSubmit={submit} noValidate className="auth-form" aria-label="Recover with a code">
+      <h2 className="auth-title">Use a recovery code</h2>
+      <p className="hint" style={{ marginTop: -4 }}>
+        Each code works once. It sets a new password and signs you out everywhere else.
+      </p>
+      <div className="field">
+        <label htmlFor={ids.u}>Username</label>
+        <input id={ids.u} autoComplete="username" autoCapitalize="none" spellCheck={false} value={username} onChange={(e) => setUsername(e.target.value)} maxLength={20} />
+      </div>
+      <div className="field">
+        <label htmlFor={ids.c}>Recovery code</label>
+        <input id={ids.c} autoComplete="one-time-code" autoCapitalize="characters" spellCheck={false} value={code} onChange={(e) => setCode(e.target.value)} maxLength={40} placeholder="XXXX-XXXX-XXXX-XXXX" />
+      </div>
+      <div className="field">
+        <label htmlFor={ids.p}>New password</label>
+        <PasswordInput id={ids.p} value={password} onChange={setPassword} autoComplete="new-password" />
+      </div>
+      {error && (
+        <p className="error-text" role="alert">
+          {error}
+        </p>
+      )}
+      {left !== null && (
+        <p className="notice ok" role="status">
+          Password changed. {left} recovery code{left === 1 ? "" : "s"} left.
+        </p>
+      )}
+      <button className="btn warm block" type="submit" disabled={busy}>
+        {busy ? "Checking…" : "Set new password"}
+      </button>
+      <p className="auth-switch">
+        <button type="button" className="link-btn" onClick={onBack}>
+          Back
         </button>
       </p>
     </form>

@@ -1,6 +1,7 @@
 // Help & Guide ("Ask PH Life"): curated, rule-based answers. No AI-generated text and no live agent: each
 // answer is written here, reviewed with the code, and points to the exact part of PHLife that does the thing.
 // Answers say plainly when something isn't built yet.
+import { PH_SLANG } from "./slang";
 
 export type HelpAction =
   | { kind: "app"; id: string; label: string }
@@ -34,6 +35,13 @@ export const HELP_GROUPS: Record<HelpTopic["group"], string> = {
 };
 
 export const HELP_TOPICS: readonly HelpTopic[] = [
+  {
+    id: "ph-talk",
+    group: "social",
+    q: "What do people in PH mean when they say “wida”, “chaw” or “jazz out”?",
+    keywords: "slang pidgin glossary meaning wida chaw jazz out kabulas unit lap jollof cap 411 sea rough",
+    a: PH_SLANG.map((t) => `${t.term}: ${t.meaning.charAt(0).toLowerCase()}${t.meaning.slice(1)}.`).join(" "),
+  },
   {
     id: "move",
     group: "start",

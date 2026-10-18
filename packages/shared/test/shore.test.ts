@@ -27,3 +27,21 @@ describe("roads and the shore", () => {
     expect(ends.some((e) => e.road.id === "odili-south" && e.end === "end")).toBe(true);
   });
 });
+
+describe("solid buildings", () => {
+  it("no point more than 15 cm inside a building's footprint is walkable (doors excepted)", async () => {
+    const { FACING_DEG, footprint, isWalkable, TILE, VENUES } = await import("../src");
+    const doors = VENUES.map((v) => ({ x: v.door.x + 0.5, z: v.door.y + 0.5 }));
+    let walkableInside = 0;
+    for (const lot of WORLD.lots) {
+      if (lot.model === "pf.shed") continue; // open-sided market sheds: only the posts are solid
+      const f = footprint(lot.model, lot.x, lot.z, FACING_DEG[lot.facing]);
+      for (let z = f.z + 0.2; z < f.z + f.d - 0.2; z += 0.25)
+        for (let x = f.x + 0.2; x < f.x + f.w - 0.2; x += 0.25) {
+          if (doors.some((d) => Math.hypot(d.x - x, d.z - z) < 1.2)) continue;
+          if (isWalkable(x * TILE, z * TILE, 0)) walkableInside++;
+        }
+    }
+    expect(walkableInside).toBe(0);
+  });
+});

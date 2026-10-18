@@ -24,3 +24,4 @@ export * from "./community";
 export * from "./help";
 export * from "./hours";
 export * from "./occupation";
+export * from "./slang";

@@ -387,18 +387,21 @@ legend { font-weight: 700; margin-bottom: 8px; font-size: 13.5px; color: var(--i
 /* Context card when standing at a door */
 .context-stack { position: absolute; z-index: 21; left: 12px; right: 12px; bottom: calc(90px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
 .context-stack > * { pointer-events: auto; }
-.context-stack.above-stick { bottom: calc(236px + env(safe-area-inset-bottom)); }
+.context-stack.above-stick { bottom: calc(224px + env(safe-area-inset-bottom)); }
 .context-card.onboard { order: -1; }
 .context-card {
   position: relative;
-  display: flex; align-items: center; gap: 12px; padding: 8px; border-radius: 16px; max-width: calc(100% - 24px);
+  display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 8px; border-radius: 14px; max-width: min(520px, calc(100% - 24px));
   background: var(--glass-dark); color: #fff; box-shadow: var(--shadow-3);
   animation: rise 0.22s var(--ease);
 }
-.context-card .tile { width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center; flex: none; color: #fff; }
+.context-card .tile { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; flex: none; color: #fff; }
 .context-card .txt { display: grid; min-width: 0; }
-.context-card .txt b { font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.context-card .txt small { font-size: 11.5px; color: #b9c3d0; }
+.context-card .txt b { font-size: 13.5px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.context-card .txt small { font-size: 11px; line-height: 1.25; color: #b9c3d0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.context-card .btn { min-height: 40px; padding: 0 12px; font-size: 13.5px; }
+/* Touch screens have no E key: the hint only takes space there. */
+@media (pointer: coarse) { .context-card kbd { display: none; } }
 .context-card .btn { background: var(--surface); color: var(--ink-900); }
 .context-card .btn:hover:not(:disabled) { background: #e9f8f1; }
 .context-card kbd { background: var(--paper-2); color: var(--ink-700); border-color: var(--line); }
@@ -519,13 +522,13 @@ legend { font-weight: 700; margin-bottom: 8px; font-size: 13.5px; color: var(--i
   .dock button { min-width: 0; flex: 1; padding: 0 2px; height: 54px; }
   .badge { right: calc(50% - 22px); }
   .context-stack { bottom: calc(80px + env(safe-area-inset-bottom)); left: 8px; right: 62px; align-items: stretch; }
-  .context-stack.above-stick { bottom: calc(236px + env(safe-area-inset-bottom)); }
+  .context-stack.above-stick { bottom: calc(224px + env(safe-area-inset-bottom)); }
   .context-card { max-width: none; animation: none; }
-  /* Name and details get the full width; the buttons take the row under them. */
-  .context-card { flex-wrap: wrap; row-gap: 8px; }
-  .context-card .txt { flex: 1 1 calc(100% - 56px); }
+  /* Two tight lines: the place, then its actions (no wrapping text blocks over the scene). */
+  .context-card { flex-wrap: wrap; row-gap: 6px; padding: 6px; }
+  .context-card .txt { flex: 1 1 calc(100% - 46px); }
   .context-card .txt b { white-space: normal; }
-  .context-card > .btn { flex: 1 1 0; justify-content: center; }
+  .context-card > .btn { flex: 1 1 0; justify-content: center; min-height: 40px; }
   .context-card > .btn[aria-label="Later"], .context-card > .btn[aria-label="No thanks"] { flex: 0 0 auto; }
   .toasts { top: 64px; }
 }
@@ -704,7 +707,7 @@ button, [role="button"], .chip { touch-action: manipulation; -webkit-user-select
    fades as the affordance. Motion is transform/opacity only, ≤ 240 ms, with a reduced-motion cross-fade. */
 .phone-overlay { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); background: rgba(8, 12, 20, 0.38); overscroll-behavior: contain; animation: phone-scrim 180ms var(--ease-out); }
 @keyframes phone-scrim { from { opacity: 0; } }
-.phone { --bezel: 7px; position: relative; width: min(340px, calc(100vw - 32px)); height: min(700px, calc(100dvh - 32px)); aspect-ratio: 9 / 19.5; display: flex; flex-direction: column; border-radius: 50px; padding: var(--bezel); background: #0a0d14; box-shadow: 0 0 0 1.5px #3a4252, 0 0 0 3px #12161f, 0 24px 60px rgba(0, 0, 0, 0.42); outline: none; animation: phone-in 240ms var(--ease-out); transform-origin: 50% 100%; }
+.phone { --bezel: 7px; position: relative; width: min(340px, calc(100vw - 32px)); height: min(700px, calc(100dvh - 112px)); margin-top: 56px; aspect-ratio: 9 / 19.5; display: flex; flex-direction: column; border-radius: 50px; padding: var(--bezel); background: #0a0d14; box-shadow: 0 0 0 1.5px #3a4252, 0 0 0 3px #12161f, 0 24px 60px rgba(0, 0, 0, 0.42); outline: none; animation: phone-in 240ms var(--ease-out); transform-origin: 50% 100%; }
 @keyframes phone-in { from { opacity: 0; transform: translateY(18px) scale(0.97); } }
 .phone-screen { position: relative; flex: 1; min-height: 0; border-radius: 43px; overflow: hidden; background: #0b1220; isolation: isolate; }
 .phone-status { position: absolute; z-index: 3; inset: 0 0 auto; height: 44px; display: flex; align-items: center; justify-content: space-between; padding: 4px 26px 0 30px; color: #f8fafc; font-size: 14px; font-weight: 700; letter-spacing: -0.01em; pointer-events: none; }
@@ -753,23 +756,25 @@ button, [role="button"], .chip { touch-action: manipulation; -webkit-user-select
   .app-tile:active .app-ic { transform: scale(0.92); }
 }
 /* The phone floats over the city on every screen: never a full-screen page. Close sits outside the handset. */
-.phone-close { position: absolute; top: 0; right: -60px; display: grid; justify-items: center; gap: 2px; width: 48px; min-height: 48px; padding: 6px 0 4px; border: 0; border-radius: 16px; background: rgba(12, 16, 24, 0.78); color: #fff; font-size: 11px; font-weight: 700; cursor: pointer; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16); }
-.phone-close:active { transform: scale(0.95); }
+/* Close: one pill centred above the handset (the phone is its frame), the same on every screen; the phone
+   leaves room for it. On a phone held sideways there's no room above, so it sits beside the handset. */
+.phone-close { position: absolute; top: -56px; left: 50%; right: auto; transform: translateX(-50%); display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 104px; min-height: 44px; padding: 0 16px 0 12px; border: 0; border-radius: 999px; background: rgba(12, 16, 24, 0.8); color: #fff; font-size: 14px; font-weight: 700; cursor: pointer; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16); }
+.phone-close:active { transform: translateX(-50%) scale(0.95); }
 .phone-close:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 @media (max-width: 520px), (max-height: 560px) {
   /* ~82% of the width and ~74% of the height on a phone held upright, centred between the HUD and the controls. */
   .phone-overlay { padding: calc(env(safe-area-inset-top) + 64px) 12px calc(env(safe-area-inset-bottom) + 20px); background: rgba(8, 12, 20, 0.24); }
-  .phone { --bezel: 5px; width: min(82vw, 360px, calc(74dvh * 0.62)); height: min(74dvh, 680px); border-radius: 38px; }
+  .phone { --bezel: 5px; width: min(82vw, 360px, calc(74dvh * 0.62)); height: min(74dvh, 680px); margin-top: 0; border-radius: 38px; }
   .phone-screen { border-radius: 33px; }
   .phone-island { top: 8px; width: 72px; height: 20px; margin-left: -36px; }
-  .phone-close { top: -54px; right: 0; grid-auto-flow: column; width: auto; min-height: 44px; padding: 0 14px 0 10px; gap: 4px; font-size: 13px; border-radius: 999px; }
 }
 @media (max-height: 560px) and (orientation: landscape) {
   /* A phone on its side: the handset is height-limited, with Close beside it so the city stays visible. */
   .phone-overlay { padding: max(8px, env(safe-area-inset-top)) 72px max(8px, env(safe-area-inset-bottom)); }
-  .phone { height: calc(100dvh - 16px); width: min(300px, calc(100vw - 160px)); min-width: 0; }
+  .phone { height: calc(100dvh - 16px); width: min(300px, calc(100vw - 160px)); min-width: 0; margin-top: 0; }
   .phone-greeting b { font-size: 21px; }
-  .phone-close { top: 0; right: -60px; grid-auto-flow: row; width: 48px; padding: 6px 0 4px; font-size: 11px; border-radius: 16px; }
+  .phone-close { top: 0; left: auto; right: -64px; transform: none; flex-direction: column; gap: 2px; min-width: 52px; padding: 6px 0 4px; font-size: 11px; border-radius: 16px; }
+  .phone-close:active { transform: scale(0.95); }
 }
 @keyframes phone-in-sheet { from { transform: translateY(24px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
@@ -1265,9 +1270,11 @@ textarea.input { font: inherit; padding: 10px 12px; border-radius: 12px; border:
   .show-controls { right: 8px; bottom: calc(80px + env(safe-area-inset-bottom)); width: 46px; height: 46px; padding: 0; justify-content: center; }
   .show-controls-label { display: none; }
 }
-.joystick { position: absolute; z-index: 20; left: max(18px, env(safe-area-inset-left)); bottom: calc(96px + env(safe-area-inset-bottom)); width: 128px; height: 128px; border-radius: 50%; touch-action: none; user-select: none; -webkit-user-select: none; background: radial-gradient(circle, rgba(255, 255, 255, 0.16) 0 40%, rgba(255, 255, 255, 0.1) 41% 100%); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.45), 0 4px 16px rgba(0, 0, 0, 0.18); display: grid; place-items: center; }
+.joystick { position: absolute; z-index: 20; left: max(18px, env(safe-area-inset-left)); bottom: calc(96px + env(safe-area-inset-bottom)); width: 112px; height: 112px; border-radius: 50%; touch-action: none; user-select: none; -webkit-user-select: none; background: radial-gradient(circle, rgba(255, 255, 255, 0.16) 0 40%, rgba(255, 255, 255, 0.1) 41% 100%); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.45), 0 4px 16px rgba(0, 0, 0, 0.18); display: grid; place-items: center; }
+/* A smaller ring on screen, but the same easy target: an invisible 12 px margin still catches the thumb. */
+.joystick::before { content: ""; position: absolute; inset: -12px; border-radius: 50%; }
 .joystick[data-active] { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.75), 0 4px 16px rgba(0, 0, 0, 0.22); }
-.joystick-thumb { width: 54px; height: 54px; border-radius: 50%; background: rgba(255, 255, 255, 0.92); box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28); will-change: transform; pointer-events: none; transition: transform 90ms ease-out; }
+.joystick-thumb { width: 46px; height: 46px; border-radius: 50%; background: rgba(255, 255, 255, 0.92); box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28); will-change: transform; pointer-events: none; transition: transform 90ms ease-out; }
 .joystick[data-active] .joystick-thumb { transition: none; }
 .homelabel span { display: inline-flex; align-items: center; gap: 4px; transform: translate(-50%, -100%); padding: 3px 9px; border-radius: 999px; background: rgba(161, 98, 7, 0.92); color: #fff; font-size: 12px; font-weight: 750; white-space: nowrap; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); pointer-events: none; }
 @media (max-width: 640px) {
@@ -1826,3 +1833,79 @@ textarea.input { font: inherit; padding: 10px 12px; border-radius: 12px; border:
    on phones the sign-up form below the city still scrolls by touch, wheel and keyboard, with the bar hidden. */
 html:has(.welcome), html:has(.welcome) body { scrollbar-width: none; -ms-overflow-style: none; }
 html:has(.welcome)::-webkit-scrollbar, html:has(.welcome) body::-webkit-scrollbar { display: none; width: 0; height: 0; }
+
+/* Notification centre */
+.notice-pill { position: relative; gap: 4px; }
+.notice-count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: #b91c1c; color: #fff; font-size: 11px; font-weight: 800; display: inline-grid; place-items: center; }
+.nt-tools { display: flex; justify-content: flex-end; margin: -4px 0 8px; }
+.nt-list { padding: 0; }
+.nt-list li { list-style: none; }
+.nt-row { width: 100%; border: 0; background: var(--surface); text-align: left; font: inherit; color: inherit; cursor: pointer; align-items: flex-start; gap: 10px; position: relative; }
+.nt-row[data-unread] { box-shadow: inset 3px 0 0 #b91c1c; }
+.nt-row .row-main { flex: 1; min-width: 0; }
+.nt-row .row-main b { white-space: normal; }
+.nt-when { color: var(--ink-500); }
+.nt-amount { font-weight: 800; color: #0f766e; white-space: nowrap; }
+.nt-dot { position: absolute; top: 12px; right: 10px; width: 8px; height: 8px; border-radius: 50%; background: #b91c1c; }
+:root[data-theme="dark"] .nt-amount { color: #5eead4; }
+
+.ph-talk { display: grid; gap: 8px; margin: 8px 0; }
+.ph-talk dt { font-weight: 800; }
+.ph-talk dd { margin: 0; color: var(--ink-700); font-size: 13.5px; }
+
+/* Map: grouped place pins show how many places they hold; the picked one shows its full name. */
+.vmarker[data-cluster] .ic { box-shadow: 0 0 0 2px #fff, 0 0 0 4px rgba(15, 23, 42, 0.35); }
+.vmarker[data-cluster]::after { content: attr(data-cluster); position: absolute; left: 6px; top: -42px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 999px; background: #0f172a; color: #fff; font: 800 11px/18px var(--font); text-align: center; pointer-events: none; }
+.vmarker.picked .lbl { display: inline !important; }
+.vmarker.picked button { padding: 4px 10px 4px 4px !important; z-index: 2; }
+.vmarker.picked { z-index: 3; }
+/* The player on the map: a head with a heading wedge, always above place pins. */
+.me-pin { z-index: 4; }
+.me-pin button { pointer-events: auto; position: relative; transform: translate(-50%, -50%); display: grid; place-items: center; width: 44px; height: 44px; border: 0; padding: 0; background: none; cursor: pointer; }
+.me-pin .me-head { position: relative; width: 26px; height: 26px; border-radius: 50%; overflow: hidden; box-shadow: 0 0 0 3px #fff, 0 0 0 5px #2563eb, 0 4px 10px rgba(0, 0, 0, 0.35); }
+.me-pin .me-hair { position: absolute; left: 0; right: 0; top: 0; height: 38%; }
+.me-pin .me-dir { position: absolute; left: 50%; top: 50%; width: 0; height: 0; border-left: 8px solid transparent; border-right: 8px solid transparent; border-bottom: 14px solid #2563eb; transform: translate(-50%, -50%) rotate(var(--heading, 0deg)) translateY(-24px); transform-origin: 50% 50%; }
+.me-pin .me-lbl { position: absolute; top: 40px; left: 50%; transform: translateX(-50%); padding: 1px 6px; border-radius: 999px; background: #2563eb; color: #fff; font-size: 11px; font-weight: 800; white-space: nowrap; }
+.me-pin[data-edge="1"] .me-lbl::after { content: " · tap to centre"; }
+.me-pin[data-edge="1"] .me-head { opacity: 0.92; }
+/* Pins never hand a touch to the browser (which would cancel it): taps open them, drags pan the map. */
+.world-overlay .anchor { touch-action: none; }
+/* Inbox: the unread dot sits on the left edge, clear of the amount. */
+.nt-row .nt-dot { top: 50%; right: auto; left: 5px; margin-top: -4px; }
+.nt-row .row-ic { margin-left: 6px; }
+/* Leaving a building: one line, the place name only where there's room. */
+.leave-btn { white-space: nowrap; }
+@media (max-width: 640px) {
+  .leave-btn .leave-where { display: none; }
+  /* Cards with a single action (or a prompt with Start and ×) stay on one line. */
+  .context-card:not(:has(> .btn ~ .btn)), .context-card.onboard { flex-wrap: nowrap; }
+  .context-card:not(:has(> .btn ~ .btn)) > .btn, .context-card.onboard > .btn { flex: 0 0 auto; }
+  .context-card.onboard .txt small { display: none; }
+  .context-card.onboard .txt b { font-size: 13px; }
+}
+
+/* Camera toolbar: anchored above the dock and never higher than just under the HUD's right column (measured,
+   so a notification bell, the wallet or an alert pill can't end up underneath it). If the screen is too short
+   for the whole column it scrolls inside itself (with smaller buttons on short screens, it rarely needs to). */
+.map-controls[aria-label="Camera"] {
+  top: auto; transform: none; bottom: calc(84px + env(safe-area-inset-bottom));
+  max-height: calc(100dvh - var(--hud-right-bottom, 120px) - 92px - env(safe-area-inset-bottom));
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
+}
+.map-controls[aria-label="Camera"]::-webkit-scrollbar { display: none; }
+@media (min-width: 641px) {
+  .map-controls[aria-label="Camera"] { bottom: calc(96px + env(safe-area-inset-bottom)); max-height: calc(100dvh - var(--hud-right-bottom, 120px) - 108px - env(safe-area-inset-bottom)); }
+}
+
+/* Short screens: tighter camera buttons so the whole toolbar fits under the wallet without scrolling. */
+@media (max-height: 760px) {
+  .map-controls[aria-label="Camera"] .icon-btn { width: 34px; height: 34px; }
+  .map-controls[aria-label="Camera"] { gap: 2px; padding: 4px; }
+}
+/* Wide but short (a phone on its side, small landscape tablets): the joystick is off to the left, so place
+   cards sit just above the dock instead of climbing over the top of the HUD. */
+@media (max-height: 560px) and (min-width: 641px) {
+  .context-stack.above-stick { bottom: calc(84px + env(safe-area-inset-bottom)); }
+  .context-stack { left: 150px; right: 150px; }
+  .map-controls[aria-label="Camera"] { bottom: calc(90px + env(safe-area-inset-bottom)); }
+}

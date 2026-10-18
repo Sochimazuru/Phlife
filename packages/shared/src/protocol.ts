@@ -1,6 +1,6 @@
 // Realtime protocol between the browser client and the room server.
 import { z } from "zod";
-import type { Appearance } from "./types";
+import type { Appearance, NotificationDTO } from "./types";
 
 export const CHAT_MAX = 140;
 
@@ -75,6 +75,7 @@ export type ServerMessage =
   | { t: "chat"; id: string; name: string; text: string; at: number }
   | { t: "system"; text: string }
   | { t: "dm"; id: string; from: string; fromName: string; text: string; at: string }
+  | { t: "notice"; n: NotificationDTO; unread: number }
   | { t: "pong"; at: number }
   | { t: "error"; code: string; message: string };
 

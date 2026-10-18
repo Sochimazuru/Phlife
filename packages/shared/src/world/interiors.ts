@@ -75,7 +75,6 @@ export const INTERIORS: Record<string, InteriorDef> = {
     { model: "fur.bedSingle", x: 1.6, z: 1.6, rot: 0 },
     { model: "fur.sideTable", x: 3.0, z: 0.9 },
     { model: "fur.kitchenCabinet", x: 7.9, z: 0.9, rot: 0 },
-    { model: "fur.kitchenStove", x: 6.9, z: 0.9, rot: 0 },
     { model: "fur.rugRectangle", x: 4.5, z: 4.2, block: false },
   ], [{ x: 3.2, z: 3.2 }, { x: 5.6, z: 1.2 }, { x: 7.6, z: 4.4 }, { x: 1.4, z: 5.2 }]),
   home_parlour: home("home_parlour", "Room & parlour", 12, 9, "#8a5a36", "#e9efe6", [

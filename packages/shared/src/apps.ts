@@ -30,6 +30,7 @@ export const PHONE_APPS: readonly PhoneApp[] = [
   { id: "wardrobe", name: "Wardrobe", icon: "shirt", color: "#be185d", status: "live" },
   { id: "mirror", name: "Mirror", icon: "face", color: "#475569", status: "live" },
   { id: "chat", name: "Messages", icon: "chat", color: "#059669", status: "live" },
+  { id: "notifications", name: "Notifications", icon: "bell", color: "#b91c1c", status: "live" },
   { id: "missions", name: "Goals", icon: "star", color: "#d97706", status: "live" },
   { id: "profile", name: "Profile", icon: "user", color: "#475569", status: "live" },
   { id: "people", name: "People", icon: "people", color: "#e11d48", status: "live" },

@@ -272,4 +272,13 @@ loop("ambient/gym.wav", 6, 0.3, (x) => {
   }
 });
 
+// A keke/car horn: a short double "pom-pom" of two detuned reedy tones (added last so the seeded noise of
+// every sound above is unchanged).
+sfx("sfx/gameplay/horn.wav", 0.62, 0.42, (x) => {
+  for (const s of [0, 0.3]) {
+    tone(x, s, 415, 0.22, 0.5, { partials: [1, 2, 3, 4], decay: 0.5, attack: 0.008, shape: "tri" });
+    tone(x, s, 523, 0.22, 0.4, { partials: [1, 2, 3], decay: 0.5, attack: 0.008, shape: "tri" });
+  }
+});
+
 console.log(made.join("\n"));

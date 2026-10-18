@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ChevronRight, House, Volume2, VolumeX, MapPin, Moon, Smile, Sun, UsersRound, UtensilsCrossed, Wallet, Zap } from "lucide-react";
+import { ChevronRight, House, Volume2, VolumeX, MapPin, Moon, Smile, Sun, UsersRound, UtensilsCrossed, Wallet, Zap, Bell } from "lucide-react";
 import { OUTFITS, formatNaira, isHungry, statusLine, watHour } from "@phlife/shared";
 import type { NetStatus } from "@/game/net";
 import { useGame } from "@/lib/store";
@@ -63,7 +63,7 @@ function useHudOpen(): [boolean, (v: boolean) => void] {
   return [open, setOpen];
 }
 
-export function Hud({ status, online, place, onOpenMe, onOpenWallet }: { status: NetStatus; online: number; place: string; onOpenMe: () => void; onOpenWallet?: () => void }) {
+export function Hud({ status, online, place, onOpenMe, onOpenWallet, notices = 0, onOpenNotices }: { status: NetStatus; online: number; place: string; onOpenMe: () => void; onOpenWallet?: () => void; notices?: number; onOpenNotices?: () => void }) {
   const { character: c, serverOffsetMs } = useGame();
   const hungry = isHungry(c.fullness);
   const outfit = OUTFITS.find((o) => o.id === c.outfit) ?? OUTFITS[0]!;
@@ -139,6 +139,12 @@ export function Hud({ status, online, place, onOpenMe, onOpenWallet }: { status:
         </div>
         {hungry && <span className="alert-pill">You&apos;re hungry: earnings −25%</span>}
         {c.mood < 25 && <span className="alert-pill amber">Low mood: earnings −10%. Relax, eat, or have fun.</span>}
+        {onOpenNotices && (
+          <button className="alert-pill wallet-pill notice-pill" onClick={onOpenNotices} aria-label={notices ? `Notifications: ${notices} new` : "Notifications"} data-testid="notices-btn">
+            <Bell size={13} aria-hidden="true" />
+            {notices > 0 ? <span className="notice-count num">{notices > 99 ? "99+" : notices}</span> : <span className="sr-only">Notifications</span>}
+          </button>
+        )}
         {onOpenWallet && (
           <button className="alert-pill wallet-pill" onClick={onOpenWallet} aria-label="Open wallet">
             <Wallet size={13} aria-hidden="true" /> Wallet

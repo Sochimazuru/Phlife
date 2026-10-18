@@ -299,7 +299,11 @@ export class CameraRig {
 
   private onDown = (e: PointerEvent) => {
     if (!this.enabled) return;
-    this.dom.setPointerCapture?.(e.pointerId);
+    try {
+      this.dom.setPointerCapture?.(e.pointerId);
+    } catch {
+      // a pointer handed over from a map pin may not be capturable; moves still arrive while over the canvas
+    }
     this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY, button: e.button });
     if (this.pointers.size === 2) {
       const [a, b] = this.twoPointers();

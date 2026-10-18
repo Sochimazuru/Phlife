@@ -1,6 +1,8 @@
 // Authoritative realtime rooms: presence, validated movement, chat, spaces (city, interiors, homes,
 // destination scenes) and server-driven journeys (rides, helicopter, flights). The last city position is
 // persisted; indoor positions are not (players re-enter at the door they came in by).
+import { ensureStarterKit } from "../services/starterHome";
+import { latestNotificationId, listNotifications, notificationsAfter, notify } from "../services/notifications";
 import type { IncomingMessage, Server as HttpServer } from "node:http";
 import { WebSocketServer, WebSocket, type RawData } from "ws";
 import {
@@ -95,6 +97,9 @@ interface Player {
   alive: boolean;
   /** Vehicle shown under the player while a ride/helicopter journey moves them. */
   veh?: string;
+  /** Newest notification id already known to this connection (null until read at connect). */
+  lastNotice?: string | null;
+  noticeChain?: Promise<void>;
 }
 
 class Room {
@@ -161,6 +166,7 @@ export class World {
       const p = this.byUser.get(m.to);
       if (p && !p.blocked.has(m.from)) this.send(p.socket, { t: "dm", id: m.id, from: m.from, fromName: m.fromName, text: m.text, at: m.at });
     });
+    opts.bus.on("notices", ({ userId }) => this.deliverNotices(userId));
     opts.bus.on("visitors", ({ ownerId }) => void this.enforceVisitors(ownerId).catch((err) => console.error("[ws] visitors check failed", err)));
     opts.bus.on("block", ({ userId, blockedId, on }) => {
       const p = this.byUser.get(userId);
@@ -340,6 +346,7 @@ export class World {
     const prop = c.prop;
     const def = INTERIORS[prop ? prop.interior : homeInteriorFor(c.home)];
     if (!def) return null;
+    await ensureStarterKit(this.opts.db, userId, prop ? prop.id : "room", def.id).catch((err) => console.error("[ws] starter kit failed", err));
     const furniture = await loadFurniture(this.opts.db, userId, prop ? prop.id : "room");
     const extra: InteriorItem[] = furniture.map((f) => ({ model: f.model, x: f.x, z: f.z, rot: f.rot, block: blocksFloor(f.model) }));
     return {
@@ -473,6 +480,22 @@ export class World {
 
   // ---------------------------------------------------------------- journeys
 
+  /** Push notifications newer than the last one this connection has seen (serialised per player). */
+  deliverNotices(userId: string) {
+    const p = this.byUser.get(userId);
+    if (!p) return;
+    p.noticeChain = (p.noticeChain ?? Promise.resolve()).then(async () => {
+      if (this.byUser.get(userId) !== p || p.lastNotice === null || p.lastNotice === undefined) return;
+      const fresh = await notificationsAfter(this.opts.db, userId, p.lastNotice);
+      if (!fresh.length) return;
+      const { unread } = await listNotifications(this.opts.db, userId, 1);
+      for (const n of fresh) {
+        p.lastNotice = n.id;
+        this.send(p.socket, { t: "notice", n, unread });
+      }
+    }).catch((err) => console.error("[ws] notice delivery failed", err));
+  }
+
   private async finishJourney(userId: string, j: JourneySpec) {
     if (this.journeys.get(userId) !== j) return;
     this.journeys.delete(userId);
@@ -507,6 +530,8 @@ export class World {
       void this.savePosition(p);
     }
     this.send(p.socket, { t: "journey_end", id: j.id, message });
+    await notify(this.opts.db, userId, { category: "trips", kind: j.kind === "flight" || j.kind === "jet" ? "flight.arrived" : "ride.arrived", title: message, link: null, key: `journey:${j.id}` }).catch((err) => console.error("[ws] arrival notice failed", err));
+    this.deliverNotices(userId);
   }
 
   // ---------------------------------------------------------------- connections
@@ -590,6 +615,11 @@ export class World {
     };
     room.players.set(userId, player);
     this.byUser.set(userId, player);
+    // Notifications from before this connection are loaded by the client's inbox; only newer ones are pushed.
+    player.lastNotice = null;
+    player.noticeChain = latestNotificationId(this.opts.db, userId)
+      .then((id) => void (player.lastNotice = id))
+      .catch(() => void (player.lastNotice = null));
     this.send(ws, {
       t: "welcome",
       you: userId,

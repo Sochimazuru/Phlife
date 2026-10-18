@@ -15,10 +15,12 @@ export interface TopUpPackage {
 }
 
 export const TOPUP_PACKAGES: readonly TopUpPackage[] = [
-  { id: "small_enjoyment", name: "Soft Life", award: 50_000, priceNgn: 800, referenceNgn: 1_000 },
-  { id: "owambe", name: "Jolly", award: 300_000, priceNgn: 4_000, referenceNgn: 5_000 },
-  { id: "big_step", name: "New Taker", award: 700_000, priceNgn: 8_000, referenceNgn: 10_000 },
-  { id: "odogwu", name: "Agba Baller", award: 1_600_000, priceNgn: 15_000, referenceNgn: 20_000 },
+  // Names and game-money awards set by the product owner (18 Oct 2026). Real prices unchanged; an order keeps
+  // the award it was created with, so earlier orders and their ledger credits are unaffected.
+  { id: "small_enjoyment", name: "JJC", award: 70_000, priceNgn: 800, referenceNgn: 1_000 },
+  { id: "owambe", name: "Hot cake", award: 350_000, priceNgn: 4_000, referenceNgn: 5_000 },
+  { id: "big_step", name: "Senior man", award: 800_000, priceNgn: 8_000, referenceNgn: 10_000 },
+  { id: "odogwu", name: "Idan", award: 1_750_000, priceNgn: 15_000, referenceNgn: 20_000 },
 ];
 
 export const packageById = (id: string) => TOPUP_PACKAGES.find((p) => p.id === id);

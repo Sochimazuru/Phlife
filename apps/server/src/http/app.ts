@@ -1,4 +1,6 @@
 import express, { type NextFunction, type Request, type Response } from "express";
+import { RecoverWithCodeInput, recoverWithCode } from "../services/recovery";
+import { ReadInput, listNotifications, markRead, noticeScope } from "../services/notifications";
 import { z } from "zod";
 import type { Config } from "../config";
 import type { Db } from "../db/adapter";
@@ -161,6 +163,14 @@ export function createApp({ db, config, bus, onlineCount, roomSummary, world = N
   app.use(express.json({ limit: "16kb" }));
   app.use(csrfGuard(config));
   app.use(sessionLoader(db));
+  // Notifications created while handling a request are pushed once the response has gone out.
+  app.use((_req, res, next) => {
+    const users = new Set<string>();
+    res.on("finish", () => {
+      for (const userId of users) bus.emit("notices", { userId });
+    });
+    noticeScope.run(users, next);
+  });
 
   const loose = config.nodeEnv === "test";
   const authLimit = rateLimit({ name: "auth", windowMs: 10 * 60_000, max: loose ? 10_000 : 20, key: clientIp });
@@ -259,6 +269,18 @@ export function createApp({ db, config, bus, onlineCount, roomSummary, world = N
       setSessionCookie(res, out.token);
       const [c] = await db.query("SELECT 1 FROM characters WHERE user_id = $1", [out.userId]);
       res.json({ user: { id: out.userId, username: out.username }, hasCharacter: Boolean(c) });
+    }),
+  );
+
+  // Recovery codes (accounts without an email): one-time use, sets a new password, signs out other devices.
+  app.post(
+    "/api/auth/recover-with-code",
+    recoveryLimit,
+    h(async (req, res) => {
+      const out = await recoverWithCode(db, parse(RecoverWithCodeInput, req.body));
+      setSessionCookie(res, out.token);
+      const [c] = await db.query("SELECT 1 FROM characters WHERE user_id = $1", [out.userId]);
+      res.json({ user: { id: out.userId, username: out.username }, hasCharacter: Boolean(c), codesLeft: out.codesLeft });
     }),
   );
 
@@ -717,6 +739,9 @@ export function createApp({ db, config, bus, onlineCount, roomSummary, world = N
       res.json(await dmThread(db, req.user!.id, id.data));
     }),
   );
+  app.get("/api/notifications", requireUser, h(async (req, res) => res.json(await listNotifications(db, req.user!.id))));
+  app.post("/api/notifications/read", requireUser, h(async (req, res) => res.json(await markRead(db, req.user!.id, parse(ReadInput, req.body)))));
+
   app.post(
     "/api/dm",
     requireUser,

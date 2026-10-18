@@ -6,7 +6,8 @@
 // The thumb moves with a transform written directly to the element, so no React render per pointer move.
 import { useEffect, useRef } from "react";
 
-export const STICK = { radius: 52, deadZone: 0.18, minSpeed: 0.35 } as const;
+// Thumb travel for the 112 px ring (the ring was 128 px with 52 px of travel; same feel, smaller footprint).
+export const STICK = { radius: 44, deadZone: 0.18, minSpeed: 0.35 } as const;
 
 /** Drag offset (px) → normalised stick value, or null inside the dead zone. Exported for tests. */
 export function stickValue(dx: number, dy: number, radius: number = STICK.radius): { x: number; y: number; speed: number } | null {

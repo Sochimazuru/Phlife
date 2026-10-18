@@ -1,6 +1,7 @@
 // One icon set for the whole UI (lucide, ISC licence). Venue icons are shared by world markers, the
 // context card, the map app and menus so a place looks the same everywhere. App icons for the phone.
 import {
+  Bell,
   Anchor,
   Bus,
   Factory,
@@ -123,6 +124,7 @@ export function VenueIcon({ id, size = 16 }: { id: VenueKind; size?: number }) {
 }
 
 const APP_ICON: Record<string, LucideIcon> = {
+  bell: Bell,
   wallet: Wallet,
   map: MapIcon,
   car: Car,

@@ -134,7 +134,7 @@ export default function EntryPage() {
                 <div key={view} className="auth-view">
                   {view === "signup" && <SignUpForm onDone={go} onSwitch={() => setView("signin")} />}
                   {view === "signin" && <SignInForm onDone={go} onSwitch={() => setView("signup")} onForgot={() => setView("forgot")} />}
-                  {view === "forgot" && <ForgotForm onBack={() => setView("signin")} />}
+                  {view === "forgot" && <ForgotForm onBack={() => setView("signin")} onDone={go} />}
                 </div>
               </>
             )}

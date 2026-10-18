@@ -4,7 +4,7 @@
 // part of the game, plus the guided tour and support/report links.
 import { ChevronDown, ExternalLink, LifeBuoy, Mail, Search, Sparkles } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
-import { HELP_GROUPS, SUPPORT_EMAIL, TOUR_STEPS, searchHelp, type HelpAction, type HelpTopic } from "@phlife/shared";
+import { HELP_GROUPS, PH_DIALOGUE, PH_SLANG, SUPPORT_EMAIL, TOUR_STEPS, searchHelp, type HelpAction, type HelpTopic } from "@phlife/shared";
 import { Panel } from "@/components/Panel";
 
 export function HelpApp({ onClose, onAction }: { onClose: () => void; onAction: (a: HelpAction) => void }) {
@@ -62,7 +62,7 @@ export function HelpApp({ onClose, onAction }: { onClose: () => void; onAction: 
                       <ChevronDown size={16} aria-hidden="true" />
                     </button>
                     <div id={`help-a-${t.id}`} className="help-a" hidden={!isOpen}>
-                      <p>{t.a}</p>
+                      {t.id === "ph-talk" ? <PhTalk /> : <p>{t.a}</p>}
                       {t.actions && (
                         <div className="help-actions">
                           {t.actions.map((a) =>
@@ -164,5 +164,25 @@ export function Tour({ onDone }: { onDone: (completed: boolean) => void }) {
         </div>
       </div>
     </div>
+  );
+}
+
+/** The PH talk glossary (from the shared dictionary): each term, what it means, and a line using it. */
+function PhTalk() {
+  return (
+    <>
+      <p>People around the city talk like Port Harcourt does. Here&apos;s what you&apos;ll hear:</p>
+      <dl className="ph-talk">
+        {PH_SLANG.map((t) => (
+          <div key={t.term}>
+            <dt>{t.term}</dt>
+            <dd>
+              {t.meaning}. <i>&ldquo;{t.example}&rdquo;</i>
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <p className="hint">In conversation: &ldquo;{PH_DIALOGUE.meeting[0]}&rdquo; &ldquo;{PH_DIALOGUE.plan[0]}&rdquo; &ldquo;{PH_DIALOGUE.leave[0]}&rdquo;</p>
+    </>
   );
 }

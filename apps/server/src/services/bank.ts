@@ -2,6 +2,7 @@
 // one transaction with both rows locked), idempotent per request id (refreshes, retries and double taps
 // return the same receipt), bounded, rate-limited per day, and leave matching ledger entries on both sides
 // with a shared transfer id. No real banking, deposits or card data.
+import { notify } from "./notifications";
 import { TRANSFER, WAT_OFFSET_MS, formatNaira, watDay } from "@phlife/shared";
 import { z } from "zod";
 import type { Db, Queryable } from "../db/adapter";
@@ -84,6 +85,16 @@ export async function bankTransfer(db: Db, fromUserId: string, input: z.infer<ty
     await post(q, recipient, input.amount, "transfer.in", `xfer:${id}`, { from: sender.userId, transfer: id });
     await saveCharacter(q, sender);
     await saveCharacter(q, recipient);
+    // In the same transaction as the credit: no money, no notification; a retried request returns above.
+    await notify(q, recipient.userId, {
+      category: "money",
+      kind: "transfer.in",
+      title: `${sender.name} sent you ${formatNaira(input.amount)}`,
+      body: `${input.note ? `"${input.note}" · ` : ""}Ref ${ref(id)}`,
+      link: { app: "bank", detail: id },
+      amount: input.amount,
+      key: `xfer:${id}`,
+    });
     return { duplicate: false, receipt: toReceipt(row!, "sent", recipient.name), character: null };
   });
 }

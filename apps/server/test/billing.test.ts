@@ -90,7 +90,7 @@ describe("billing configuration", () => {
     // Players get one plain sentence: no setting names or other configuration details.
     expect(cfg.body.reason).toBe("Billing is not configured yet.");
     expect(JSON.stringify(cfg.body)).not.toMatch(/BILLING_ENABLED|FLW_|Developer/);
-    expect((cfg.body.packages as { name: string }[]).map((x) => x.name)).toEqual(["Soft Life", "Jolly", "New Taker", "Agba Baller"]);
+    expect((cfg.body.packages as { name: string }[]).map((x) => x.name)).toEqual(["JJC", "Hot cake", "Senior man", "Idan"]);
     expect(cfg.body.packages).toHaveLength(4);
     const r = await p.client.post("/api/billing/checkout", { packageId: "owambe", email: EMAIL });
     expect(r.status).toBe(503);
@@ -130,10 +130,19 @@ describe("checkout", () => {
     expect((await p.client.post("/api/billing/checkout", { packageId: "owambe", email: "not-an-email" })).status).toBe(400);
     const { order, link } = await checkout(p.client, "owambe");
     expect(link).toMatch(/^https:\/\//);
-    expect(order).toMatchObject({ status: "pending", amount: 4_000, currency: "NGN", award: 300_000 });
+    expect(order).toMatchObject({ status: "pending", amount: 4_000, currency: "NGN", award: 350_000 });
     expect(order.reference).toMatch(/^phl_[0-9a-f]{32}$/);
     const sent = mock.checkouts.at(-1)!;
     expect(sent).toMatchObject({ amount: 4_000, currency: "NGN", redirectUrl: "http://localhost:3000/api/billing/return" });
+  });
+
+  it("names each package and its game-money award exactly as set (JJC, Hot cake, Senior man, Idan)", () => {
+    expect(TOPUP_PACKAGES.map((p) => [p.id, p.name, p.award])).toEqual([
+      ["small_enjoyment", "JJC", 70_000],
+      ["owambe", "Hot cake", 350_000],
+      ["big_step", "Senior man", 800_000],
+      ["odogwu", "Idan", 1_750_000],
+    ]);
   });
 
   it("matches the provisional price list (20–25% under the reference prices)", () => {
@@ -143,10 +152,10 @@ describe("checkout", () => {
       expect(discount).toBeLessThanOrEqual(0.25 + 1e-9);
     }
     expect(TOPUP_PACKAGES.map((p) => [p.award, p.priceNgn])).toEqual([
-      [50_000, 800],
-      [300_000, 4_000],
-      [700_000, 8_000],
-      [1_600_000, 15_000],
+      [70_000, 800],
+      [350_000, 4_000],
+      [800_000, 8_000],
+      [1_750_000, 15_000],
     ]);
   });
 });
@@ -183,15 +192,15 @@ describe("verification and crediting", () => {
     await new Promise((r) => setTimeout(r, 300)); // let the async webhook verification finish
     const credited = results.slice(0, 4).filter((r) => (r as { body: { credited: boolean } }).body.credited).length;
     expect(credited).toBeLessThanOrEqual(1);
-    expect(await cash(p.userId)).toBe(before + 700_000);
+    expect(await cash(p.userId)).toBe(before + 800_000);
     const ledger = await srv.db.query("SELECT 1 FROM ledger WHERE user_id = $1 AND kind = 'topup.credit'", [p.userId]);
     expect(ledger).toHaveLength(1);
     const orders = await p.client.get<{ orders: OrderDTO[] }>("/api/billing/orders");
-    expect(orders.body.orders[0]).toMatchObject({ status: "paid", award: 700_000 });
+    expect(orders.body.orders[0]).toMatchObject({ status: "paid", award: 800_000 });
     // Verifying again later is a no-op.
     const again = await p.client.post<{ credited: boolean; character: CharacterDTO }>(`/api/billing/orders/${order.id}/verify`);
     expect(again.body.credited).toBe(false);
-    expect(again.body.character.cash).toBe(before + 700_000);
+    expect(again.body.character.cash).toBe(before + 800_000);
   });
 
   it("rejects amount, currency and reference mismatches", async () => {

@@ -85,7 +85,7 @@ function Yard() {
   const coolingDown = cd && Date.parse(cd) > now;
   return (
     <>
-      <Npc name="Mr Tamuno, yard foreman">&ldquo;Boots on, hard hat on. Containers no dey wait for anybody.&rdquo;</Npc>
+      <Npc name="Mr Tamuno, yard foreman">&ldquo;Boots on, hard hat on. Containers no dey wait for anybody. Shift don pay? Kabulas don enter.&rdquo;</Npc>
       <dl className="kv">
         <dt>Your position</dt>
         <dd>{c.xp.employee > 0 ? rank.title : `None yet: your first shift starts you as ${rank.title}`}</dd>
@@ -131,7 +131,7 @@ function Hub() {
   const dataPrice = dataBundlePrice(c.policy);
   return (
     <>
-      <Npc name="Ada, hub manager">&ldquo;Good work + good data = good money. Start small, deliver on time.&rdquo;</Npc>
+      <Npc name="Ada, hub manager">&ldquo;Good work + good data = good money. Kapha am: start small, deliver on time.&rdquo;</Npc>
       <dl className="kv">
         <dt>Freelance level</dt>
         <dd>{level}</dd>
@@ -187,7 +187,7 @@ function Buka() {
   const coolingDown = Boolean(cd && Date.parse(cd) > now);
   return (
     <>
-      <Npc name="Mama Ibiere">&ldquo;My pikin, you don chop? Bole no dey sweet for empty belle o.&rdquo;</Npc>
+      <Npc name="Mama Ibiere">&ldquo;My pikin, you dey H? Come chaw. Bole no dey sweet for empty belle o.&rdquo;</Npc>
       <h3 className="section-title">Menu</h3>
       <ul className="list">
         {FOODS.map((f) => (
@@ -246,7 +246,7 @@ function Market() {
   const [n, setN] = useState(2);
   return (
     <>
-      <Npc name="Baba Sule, trader">&ldquo;Fresh fish from the creek this morning. I go do you correct price.&rdquo;</Npc>
+      <Npc name="Baba Sule, trader">&ldquo;Fresh fish from the creek this morning. Sea rough, but I go do you correct price.&rdquo;</Npc>
       <p className="hint">One stand session uses 2 plantain, 2 fish and 1 pepper-sauce kit.</p>
       <div className="chips" role="radiogroup" aria-label="Quantity" style={{ margin: "8px 0 12px" }}>
         {[1, 2, 5, 10].map((q) => (
@@ -291,7 +291,7 @@ function Home() {
   const restCd = c.cooldowns.rest;
   return (
     <>
-      <Npc name="Uncle Boma, landlord">{overdue ? "“My tenant! Rent don pass o. Settle me before you rest.”" : "“Peace be unto this house. Keep am clean.”"}</Npc>
+      <Npc name="Uncle Boma, landlord">{overdue ? "“My tenant! Rent don pass o. Settle me before you rest.”" : "“Wida! This na your unit now. Keep am clean.”"}</Npc>
       <dl className="kv">
         <dt>Home</dt>
         <dd>{home.name}</dd>

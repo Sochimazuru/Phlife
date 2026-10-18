@@ -1,4 +1,5 @@
 import { TRANSFER, formatNaira, watDay, WAT_OFFSET_MS, type CharacterDTO } from "@phlife/shared";
+import { notify } from "./notifications";
 import { z } from "zod";
 import type { Db, Queryable } from "../db/adapter";
 import { GameError, isCheckViolation } from "../errors";
@@ -76,9 +77,10 @@ export async function transfer(db: Db, fromUserId: string, input: z.infer<typeof
     )) as [{ n: number }];
     if (Number(n) >= TRANSFER.perDay) throw new GameError("limit", `You can send money at most ${TRANSFER.perDay} times a day.`, 429);
     await post(q, sender, -input.amount, "transfer.out", null, { to: recipient.userId });
-    await post(q, recipient, input.amount, "transfer.in", null, { from: sender.userId });
+    const ledgerId = await post(q, recipient, input.amount, "transfer.in", null, { from: sender.userId });
     await saveCharacter(q, sender);
     await saveCharacter(q, recipient);
+    await notify(q, recipient.userId, { category: "money", kind: "transfer.in", title: `${sender.name} sent you ${formatNaira(input.amount)}`, link: { app: "bank" }, amount: input.amount, key: `ledger:${ledgerId}` });
     return { message: `Sent ${formatNaira(input.amount)} to ${recipient.name}.`, character: await dto(q, sender, now) };
   });
 }

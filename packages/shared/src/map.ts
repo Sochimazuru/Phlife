@@ -94,6 +94,11 @@ function build(world: WorldDef): Built {
       surface[z * W + x] = s;
     });
   const block = (r: Rect, t: T = T.Blocked) => cells(r, (x, z) => (grid[z * W + x] = t));
+  /** Every cell the rect overlaps by more than `slack` metres (solid things: you can't stand inside them). */
+  const blockCovered = (r: Rect, t: T, slack = 0.15) => {
+    for (let z = Math.max(0, Math.floor(r.z + slack)); z < Math.min(H, Math.ceil(r.z + r.d - slack)); z++)
+      for (let x = Math.max(0, Math.floor(r.x + slack)); x < Math.min(W, Math.ceil(r.x + r.w - slack)); x++) grid[z * W + x] = t;
+  };
 
   const ZONE: Record<string, [T, S]> = {
     grass: [T.Grass, S.Grass],
@@ -110,7 +115,9 @@ function build(world: WorldDef): Built {
   for (const road of world.roads) paint(road.rect, T.Road, S.Asphalt);
   for (const z of world.zones) if (z.kind === "plank") paint(z.rect, T.Plank, S.Plank);
 
-  // Buildings (footprints shrink slightly so players can stand right at a facade).
+  // Buildings block every cell they cover (beyond a 15 cm slack), so the body can't sink into a facade. They
+  // used to block only cells whose centres lay inside a footprint shrunk by 20 cm, which left up to 0.6 m of
+  // the building walkable (and narrow shops up to a third). Door tiles are opened again below.
   for (const lot of world.lots) {
     const f = footprint(lot.model, lot.x, lot.z, FACING_DEG[lot.facing]);
     if (lot.model === "pf.shed") {
@@ -120,7 +127,7 @@ function build(world: WorldDef): Built {
       for (const [px, pz] of posts) block({ x: px - 0.5, z: pz - 0.5, w: 1, d: 1 });
       continue;
     }
-    block({ x: f.x + 0.2, z: f.z + 0.2, w: f.w - 0.4, d: f.d - 0.4 }, T.Building);
+    blockCovered(f, T.Building);
   }
 
   // Compound walls with gate openings.

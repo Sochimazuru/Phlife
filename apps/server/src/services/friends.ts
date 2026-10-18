@@ -2,6 +2,7 @@
 // accepted by the other. Direct messages are checked on every send: neither side has blocked the other, the
 // recipient's "who can message me" setting allows it (Everyone, or Friends only), the text passes the chat
 // filter, and the sender is under the rate limit. Only public names are ever returned.
+import { notify } from "./notifications";
 import { z } from "zod";
 import { FILTER_MESSAGES, filterChat } from "@phlife/shared";
 import type { Db, Queryable } from "../db/adapter";
@@ -52,13 +53,18 @@ export async function requestFriend(db: Db, me: string, other: string) {
       // They already asked: adding them back accepts.
       const [a, b] = pair(me, other);
       await q.query("UPDATE friendships SET status = 'accepted', accepted_at = now() WHERE user_a = $1 AND user_b = $2", [a, b]);
+      await friendAccepted(q, me, other);
       return { state: "friends" as FriendState };
     }
     if (state === "requested") return { state };
     const [{ n }] = (await q.query<{ n: number }>("SELECT count(*)::int AS n FROM friendships WHERE requested_by = $1 AND status = 'pending'", [me])) as [{ n: number }];
     if (Number(n) >= MAX_PENDING_OUT) throw new GameError("limit", "You have too many requests waiting. Wait for some answers first.", 429);
     const [a, b] = pair(me, other);
-    await q.query("INSERT INTO friendships (user_a, user_b, requested_by) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING", [a, b, me]);
+    const made = await q.query<{ created_at: unknown }>("INSERT INTO friendships (user_a, user_b, requested_by) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING RETURNING created_at", [a, b, me]);
+    if (made[0]) {
+      const from = await publicPlayer(q, me);
+      await notify(q, other, { category: "social", kind: "friend.request", title: `${from?.name ?? "Someone"} sent you a friend request`, body: "Accept or decline it in People.", link: { app: "people", detail: me }, key: `friendreq:${me}:${new Date(String(made[0].created_at)).toISOString()}` });
+    }
     return { state: "requested" as FriendState };
   });
 }
@@ -67,9 +73,23 @@ export async function respondFriend(db: Db, me: string, input: z.infer<typeof Fr
   const [a, b] = pair(me, input.userId);
   const [r] = await db.query<{ status: string; requested_by: string }>("SELECT status, requested_by FROM friendships WHERE user_a = $1 AND user_b = $2", [a, b]);
   if (!r || r.status !== "pending" || r.requested_by === me) throw new GameError("not_found", "There's no request from this player.", 404);
-  if (input.accept) await db.query("UPDATE friendships SET status = 'accepted', accepted_at = now() WHERE user_a = $1 AND user_b = $2", [a, b]);
-  else await db.query("DELETE FROM friendships WHERE user_a = $1 AND user_b = $2", [a, b]);
-  return { state: (input.accept ? "friends" : "none") as FriendState };
+  return db.tx(async (q) => {
+    if (input.accept) {
+      await q.query("UPDATE friendships SET status = 'accepted', accepted_at = now() WHERE user_a = $1 AND user_b = $2", [a, b]);
+      await friendAccepted(q, me, input.userId);
+    } else await q.query("DELETE FROM friendships WHERE user_a = $1 AND user_b = $2", [a, b]);
+    // The request has been answered: its notification is no longer unread.
+    await q.query("UPDATE notifications SET read_at = now() WHERE user_id = $1 AND kind = 'friend.request' AND link->>'detail' = $2 AND read_at IS NULL", [me, input.userId]);
+    return { state: (input.accept ? "friends" : "none") as FriendState };
+  });
+}
+
+/** Tell the player who sent the request that it was accepted. */
+async function friendAccepted(q: Queryable, accepter: string, requester: string) {
+  const who = await publicPlayer(q, accepter);
+  const [a, b] = pair(accepter, requester);
+  const [r] = await q.query<{ accepted_at: unknown }>("SELECT accepted_at FROM friendships WHERE user_a = $1 AND user_b = $2", [a, b]);
+  await notify(q, requester, { category: "social", kind: "friend.accepted", title: `${who?.name ?? "Someone"} accepted your friend request`, link: { app: "people", detail: accepter }, key: `friendacc:${accepter}:${new Date(String(r?.accepted_at ?? Date.now())).toISOString()}` });
 }
 
 /** Unfriend, or cancel a request you sent. */
@@ -114,6 +134,9 @@ export async function sendDm(db: Db, from: string, input: z.infer<typeof DmSendI
   if (Number(n) >= DM_MAX_PER_WINDOW) throw new GameError("rate_limited", "You're sending messages too fast. Wait a moment.", 429);
   const [row] = await db.query<{ id: string; created_at: unknown }>("INSERT INTO direct_messages (sender_id, recipient_id, body) VALUES ($1, $2, $3) RETURNING id, created_at", [from, input.to, f.text]);
   const [me] = await db.query<{ name: string }>("SELECT name FROM characters WHERE user_id = $1", [from]);
+  // One inbox entry per conversation, refreshed by each new message (unread again), so a chatty friend
+  // doesn't fill the notification list. The Messages badge counts the messages themselves.
+  await notify(db, input.to, { category: "messages", kind: "dm", title: me?.name ?? "New message", body: f.text.length > 80 ? `${f.text.slice(0, 80)}…` : f.text, link: { app: "chat", detail: from }, key: `dm:${from}`, replace: true });
   return { message: { id: String(row!.id), from, to: input.to, fromName: me?.name ?? "Someone", text: f.text, at: new Date(String(row!.created_at)).toISOString(), mine: true } };
 }
 
@@ -144,6 +167,7 @@ export async function dmThread(db: Db, me: string, other: string) {
     [me, other],
   );
   await db.query("UPDATE direct_messages SET read_at = now() WHERE sender_id = $2 AND recipient_id = $1 AND read_at IS NULL", [me, other]);
+  await db.query("UPDATE notifications SET read_at = now() WHERE user_id = $1 AND dedupe_key = $2 AND read_at IS NULL", [me, `dm:${other}`]);
   const who = await publicPlayer(db, other);
   const reason = await dmBlockedReason(db, me, other);
   return {

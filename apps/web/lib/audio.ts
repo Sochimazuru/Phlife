@@ -15,7 +15,7 @@
 export type SfxName =
   | "select" | "open" | "close" | "phoneOpen" | "phoneClose" | "appOpen" | "mapOpen" | "step" | "door"
   | "purchase" | "coins" | "error" | "success" | "reward" | "achievement" | "place" | "arrive"
-  | "message" | "notify" | "footstep";
+  | "message" | "notify" | "footstep" | "horn";
 export type AmbienceName = "keke" | "car" | "cabin" | "terminal" | "club" | "gym";
 
 export interface AudioPrefs {
@@ -50,6 +50,7 @@ const SFX: Record<SfxName, { url: string | string[]; gain: number; minGapMs: num
   achievement: { url: "sfx/gameplay/achievement.wav", gain: 0.6, minGapMs: 1500, specific: true },
   place: { url: "sfx/gameplay/place.wav", gain: 0.55, minGapMs: 250, specific: true },
   arrive: { url: "sfx/gameplay/arrive.wav", gain: 0.5, minGapMs: 800, specific: true },
+  horn: { url: "sfx/gameplay/horn.wav", gain: 0.45, minGapMs: 2500, specific: true },
   message: { url: "sfx/notifications/message.wav", gain: 0.4, minGapMs: 2500 },
   notify: { url: "sfx/notifications/notify.wav", gain: 0.4, minGapMs: 1500 },
   footstep: { url: ["sfx/gameplay/step-1.wav", "sfx/gameplay/step-2.wav"], gain: 0.16, minGapMs: 220 },

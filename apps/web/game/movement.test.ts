@@ -58,3 +58,20 @@ describe("client movement", () => {
     expect(path.length).toBeLessThanOrEqual(4);
   });
 });
+
+describe("moving obstacles", () => {
+  it("won't walk into a vehicle, but always lets you walk out of one", async () => {
+    const { advance } = await import("./movement");
+    const { CITY_NAV, SPAWN, TILE } = await import("@phlife/shared");
+    const car = { x: SPAWN.x + 2 * TILE, y: SPAWN.y, r: TILE }; // a 1 m "vehicle" two metres east
+    const solid = (x: number, y: number) => Math.hypot(x - car.x, y - car.y) < car.r;
+    const w = { x: SPAWN.x, y: SPAWN.y, path: [] as { x: number; y: number }[] };
+    for (let i = 0; i < 40; i++) advance(w, { x: 1, y: 0 }, 50, 4 * TILE, CITY_NAV, solid);
+    expect(solid(w.x, w.y)).toBe(false);
+    expect(w.x).toBeLessThan(car.x);
+    // Started inside it (it drove into you): walking away works.
+    const inside = { x: car.x, y: car.y, path: [] as { x: number; y: number }[] };
+    advance(inside, { x: -1, y: 0 }, 400, 4 * TILE, CITY_NAV, solid);
+    expect(inside.x).toBeLessThan(car.x);
+  });
+});

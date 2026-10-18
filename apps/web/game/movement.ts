@@ -25,8 +25,10 @@ const ARRIVE_PX = 3;
  * ≤50 ms sub-steps with collision checks so low frame rates neither slow the walk nor skip walls,
  * and steps are clamped so waypoints are never overshot.
  */
-export function advance(w: Walker, dir: Point | null, deltaMs: number, speed: number, nav: NavGrid = CITY_NAV): StepResult {
-  const isWalkable = (x: number, y: number) => navWalkable(nav, x, y);
+export function advance(w: Walker, dir: Point | null, deltaMs: number, speed: number, nav: NavGrid = CITY_NAV, solid?: (x: number, y: number) => boolean): StepResult {
+  // Static geometry from the walk grid, plus moving obstacles (vehicles) when given. A step that would start
+  // inside a vehicle (one drove into you) is allowed, so you can always walk out of it.
+  const isWalkable = (x: number, y: number) => navWalkable(nav, x, y) && (!solid || !solid(x, y) || solid(w.x, w.y));
   const res: StepResult = { moved: false, arrived: false, blocked: false };
   if (dir && (dir.x || dir.y)) w.path = [];
   let remaining = Math.min(Math.max(deltaMs, 0), MAX_FRAME_MS) / 1000;

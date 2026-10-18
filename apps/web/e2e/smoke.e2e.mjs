@@ -284,7 +284,7 @@ test("PHLife end-to-end", { timeout: 7_200_000 }, async (t) => {
       await p.getByRole("button", { name: "Wallet", exact: true }).click();
       // Billing is off: a calm "coming soon" state, packages only as a preview, no checkout anywhere.
       await p.getByText("Wallet top-ups are coming soon").waitFor();
-      await p.locator(".pkg-preview li", { hasText: "Agba Baller" }).waitFor();
+      await p.locator(".pkg-preview li", { hasText: "Idan" }).waitFor();
       if (await p.getByRole("button", { name: /checkout/i }).count()) throw new Error("a checkout button is visible with billing off");
       await shot(p, "07-phone-wallet");
       await closePhone(p);

@@ -2,6 +2,7 @@
 // result is accepted once and checked against what was physically possible: distance can't exceed full
 // speed for the elapsed time, coins can't exceed those on the course, and the score is recomputed here.
 // Rewards are small and capped per run and per day (the client's score is never trusted).
+import { notify } from "./notifications";
 import { randomInt } from "node:crypto";
 import { CITYBOY_REWARD, WAT_OFFSET_MS, coinsAvailable, formatNaira, maxDistance, runReward, runScore, watDay } from "@phlife/shared";
 import { z } from "zod";
@@ -39,7 +40,10 @@ export async function finishRun(db: Db, userId: string, input: z.infer<typeof Fi
       const [{ s }] = (await q.query<{ s: number }>("SELECT coalesce(sum(reward), 0)::int AS s FROM cityboy_runs WHERE user_id = $1 AND finished_at >= $2", [userId, dayStart])) as [{ s: number }];
       const reward = Math.max(0, Math.min(runReward(distance, coins), CITYBOY_REWARD.maxPerDay - Number(s)));
       await q.query("UPDATE cityboy_runs SET finished_at = $2, score = $3, distance = $4, coins = $5, reward = $6 WHERE id = $1", [run.id, new Date(now), score, distance, coins, reward]);
-      if (reward > 0) await post(q, c, reward, "cityboy.reward", `cityboy:${String(run.id)}`, { score });
+      if (reward > 0) {
+        await post(q, c, reward, "cityboy.reward", `cityboy:${String(run.id)}`, { score });
+        await notify(q, c.userId, { category: "games", kind: "cityboy.reward", title: `Cityboy: +${formatNaira(reward)}`, body: `${distance} m, ${coins} coins, score ${score}.`, link: { app: "cityboy" }, amount: reward, key: `cityboy:${String(run.id)}` });
+      }
       const [{ best }] = (await q.query<{ best: number }>("SELECT coalesce(max(score), 0)::int AS best FROM cityboy_runs WHERE user_id = $1", [userId])) as [{ best: number }];
       return { score, distance, coins, reward, best: Number(best), clamped: distance < Math.floor(input.distance) || coins < input.coins };
     },

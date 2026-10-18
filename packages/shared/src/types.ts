@@ -81,3 +81,21 @@ export interface CouncilDTO {
   isChair: boolean;
   canSetPolicy: boolean;
 }
+
+/** Notification categories (the same keys as Settings → Notifications). */
+export type NotifyCategory = "money" | "social" | "messages" | "jobs" | "games" | "trips" | "system";
+
+/** One entry in the player's notification inbox. */
+export interface NotificationDTO {
+  id: string;
+  category: NotifyCategory;
+  kind: string;
+  title: string;
+  body: string;
+  /** Opens this app (and, where given, this conversation or receipt). */
+  link: { app: string; detail?: string } | null;
+  /** Money notifications: the exact ledger amount in naira. */
+  amount: number | null;
+  at: string;
+  read: boolean;
+}

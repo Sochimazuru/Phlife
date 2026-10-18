@@ -14,20 +14,24 @@ export async function post(
   kind: string,
   ref: string | null = null,
   meta: Record<string, unknown> | null = null,
-): Promise<void> {
+): Promise<string> {
   if (!Number.isSafeInteger(delta) || delta === 0) throw new Error(`invalid ledger delta ${delta}`);
   const next = c.cash + delta;
   if (next < 0) throw new GameError("insufficient_funds", "You don't have enough money for that.");
+  let id: string;
   try {
-    await q.query(
-      "INSERT INTO ledger (user_id, delta, balance_after, kind, ref, meta) VALUES ($1, $2, $3, $4, $5, $6)",
+    const [row] = await q.query<{ id: unknown }>(
+      "INSERT INTO ledger (user_id, delta, balance_after, kind, ref, meta) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
       [c.userId, delta, next, kind, ref, meta ? JSON.stringify(meta) : null],
     );
+    id = String(row!.id);
   } catch (err) {
     if (isUniqueViolation(err)) throw new GameError("already_done", "That has already been claimed.", 409);
     throw err;
   }
   c.cash = next;
+  /** The ledger row's id (notifications key on it, so one entry can only ever be announced once). */
+  return id;
 }
 
 /** The player's wallet statement: friendly titles, public counterparty names only, newest first. */
