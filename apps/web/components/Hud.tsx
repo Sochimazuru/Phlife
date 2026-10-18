@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ChevronRight, House, Volume2, VolumeX, MapPin, Moon, Smile, Sun, UsersRound, UtensilsCrossed, Wallet, Zap } from "lucide-react";
-import { OUTFITS, employeeRank, formatNaira, isHungry, watHour } from "@phlife/shared";
+import { OUTFITS, formatNaira, isHungry, statusLine, watHour } from "@phlife/shared";
 import type { NetStatus } from "@/game/net";
 import { useGame } from "@/lib/store";
 import { audio } from "@/lib/audio";
@@ -69,7 +69,8 @@ export function Hud({ status, online, place, onOpenMe, onOpenWallet }: { status:
   const outfit = OUTFITS.find((o) => o.id === c.outfit) ?? OUTFITS[0]!;
   const clock = useWatClock(serverOffsetMs);
   const rentOverdue = Date.parse(c.rentPaidUntil) < Date.now() + serverOffsetMs;
-  const title = employeeRank(c.xp.employee).title;
+  // What you actually do, or the path you set out on: never a job you haven't had.
+  const title = statusLine(c.xp, c.lifePath);
   const [open, setOpen] = useHudOpen();
   return (
     <header className="hud">

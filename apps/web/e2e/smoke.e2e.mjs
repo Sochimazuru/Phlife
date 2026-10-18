@@ -173,7 +173,8 @@ test("PHLife end-to-end", { timeout: 7_200_000 }, async (t) => {
       await phone.page.getByRole("button", { name: `${desk.name}: profile and safety options`, exact: true }).first().click();
       await phone.page.getByRole("button", { name: "View profile" }).click();
       await phone.page.getByText("Public profile").waitFor();
-      await phone.page.locator(".panel").getByText("Yard Assistant").waitFor();
+      // Work actually done, never a default job title (it used to say "Yard Assistant" for everyone).
+      await phone.page.locator(".panel").getByText(/New in PH: no job yet|, Logistics Yard$/).first().waitFor();
       await shot(phone.page, "02b-phone-profile");
       await desk.page.getByRole("button", { name: "Close panel" }).click();
       await phone.page.getByRole("button", { name: "Close panel" }).click();

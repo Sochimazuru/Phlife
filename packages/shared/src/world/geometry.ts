@@ -134,10 +134,53 @@ export function translateWorld(w: import("./types").WorldDef, dx: number, dz: nu
 
 /** Junction boxes on a road: where another road crosses it or ends at its edge (T-junction), the full
  *  width of this road is open — medians break and lane markings stop. */
-/** The playable city is an island in the creeks: open water all round, then the mainland shore this far out. */
+/** The playable city is an island in the creeks: open water all round, then the mainland shore this far out
+ *  (scenery only: no road leaves the island). */
 export const COAST = { mainlandGap: 240 } as const;
 
-/** Roads that run off an edge of the playable map; the renderer carries each on a bridge to the mainland. */
+/** Is (x, z) open water: off the island, or in a creek zone that no land zone covers? */
+export function isWaterAt(world: Pick<WorldDef, "zones" | "width" | "depth">, x: number, z: number): boolean {
+  if (x < 0 || z < 0 || x >= world.width || z >= world.depth) return true;
+  const inside = (r: Rect) => x >= r.x && x < r.x + r.w && z >= r.z && z < r.z + r.d;
+  return world.zones.some((zn) => zn.kind === "water" && inside(zn.rect)) && !world.zones.some((zn) => zn.kind !== "water" && zn.kind !== "plank" && inside(zn.rect));
+}
+
+/**
+ * Roads stop where the land stops. A road whose end runs out over open water is shortened back to the last
+ * metre of land; water crossed in the middle of a road (a bridge between two banks) is kept. One rule for the
+ * whole world, so the map, the 3D city, path-finding and traffic all agree.
+ */
+export function trimRoadEndsToLand(world: Pick<WorldDef, "zones" | "width" | "depth">, roads: readonly Road[]): Road[] {
+  return roads.map((road) => {
+    const c = road.rect;
+    const len = road.axis === "x" ? c.w : c.d;
+    const mid = road.axis === "x" ? c.z + c.d / 2 : c.x + c.w / 2;
+    const wet = (t: number) => (road.axis === "x" ? isWaterAt(world, c.x + t, mid) : isWaterAt(world, mid, c.z + t));
+    let a = 0;
+    while (a < len && wet(a + 0.5)) a++;
+    let b = len;
+    while (b > a && wet(b - 0.5)) b--;
+    if (a === 0 && b === len) return road;
+    const rect = road.axis === "x" ? { ...c, x: c.x + a, w: b - a } : { ...c, z: c.z + a, d: b - a };
+    return { ...road, rect };
+  });
+}
+
+/** Road ends that meet the shore (the next metre beyond is water): each gets a finished end barrier. */
+export function shoreEnds(world: Pick<WorldDef, "roads" | "zones" | "width" | "depth">): { road: Road; end: "start" | "end" }[] {
+  const out: { road: Road; end: "start" | "end" }[] = [];
+  for (const road of world.roads) {
+    const c = road.rect;
+    const mid = road.axis === "x" ? c.z + c.d / 2 : c.x + c.w / 2;
+    const at = (t: number) => (road.axis === "x" ? isWaterAt(world, c.x + t, mid) : isWaterAt(world, mid, c.z + t));
+    const len = road.axis === "x" ? c.w : c.d;
+    if (at(-1)) out.push({ road, end: "start" });
+    if (at(len + 0.5)) out.push({ road, end: "end" });
+  }
+  return out;
+}
+
+/** Roads that run off an edge of the playable map (they now end at the shore; kept for checks). */
 export function edgeRoads(world: Pick<WorldDef, "roads" | "width" | "depth">): { road: Road; side: "n" | "s" | "w" | "e" }[] {
   const out: { road: Road; side: "n" | "s" | "w" | "e" }[] = [];
   for (const road of world.roads) {

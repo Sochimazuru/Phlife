@@ -2,7 +2,7 @@
 // publishes vacancies at a public venue, others apply with a CV snapshot plus their real in-game record
 // (skills, ranks, followers — computed here, never typed in), the owner shortlists/rejects/accepts, and an
 // accepted applicant can work paid shifts at the company's venue. Pay comes from the game economy, capped.
-import { VENUES, employeeRank, filterChat, formatNaira, skillLevel, SKILLS, clampNeed, freelanceLevel, businessLevel, type CharacterDTO } from "@phlife/shared";
+import { VENUES, filterChat, formatNaira, skillLevel, SKILLS, clampNeed, workTitles, type CharacterDTO } from "@phlife/shared";
 import { z } from "zod";
 import type { Db, Queryable } from "../db/adapter";
 import { GameError, isUniqueViolation } from "../errors";
@@ -186,7 +186,8 @@ async function earnedRecord(q: Queryable, userId: string) {
   return {
     name: c.name,
     lifePath: c.lifePath,
-    ranks: { employee: employeeRank(c.xpEmployee).title, freelance: `Level ${freelanceLevel(c.xpFreelance)}`, business: `Level ${businessLevel(c.xpBusiness)}` },
+    // Only work actually done: a CV must never list a job the player hasn't had.
+    work: workTitles({ employee: c.xpEmployee, freelance: c.xpFreelance, business: c.xpBusiness }).map((t) => t.title),
     skills: Object.fromEntries(SKILLS.map((s) => [s.name, skillLevel(c.skills[s.id] ?? 0)])),
     followers: c.followers,
   };

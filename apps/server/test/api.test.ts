@@ -285,7 +285,11 @@ describe("public profiles", () => {
     const b = await newPlayer(srv.url);
     const r = await a.client.get<{ player: Record<string, unknown>; blockedByMe: boolean }>(`/api/players/${b.userId}`);
     expect(r.status).toBe(200);
-    expect(r.body.player).toMatchObject({ name: b.name, home: "Self-con room", titles: { employee: "Yard Assistant" } });
+    // A newcomer has no job yet: no universal "Yard Assistant" before any shift is worked.
+    expect(r.body.player).toMatchObject({ name: b.name, home: "Self-con room", work: [], occupation: null });
+    await b.client.post("/api/actions/work_shift");
+    const worked = await a.client.get<{ player: Record<string, unknown> }>(`/api/players/${b.userId}`);
+    expect(worked.body.player).toMatchObject({ work: ["Yard Assistant, Logistics Yard"], occupation: "Yard Assistant, Logistics Yard" });
     expect(Object.keys(r.body.player)).not.toContain("cash");
     expect(JSON.stringify(r.body)).not.toMatch(/cash|inventory|stats|password|username/);
     expect(r.body.blockedByMe).toBe(false);

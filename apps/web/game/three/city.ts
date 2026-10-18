@@ -3,7 +3,7 @@
 // original adverts, power lines, vegetation and district labels.
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { AD_CAMPAIGNS, AD_MARKET, rotationPeriod, COAST, FACING_DEG, edgeRoads, FALLBACK_AD, MAP_H, MAP_W, SCATTER, VENUES, WORLD, adForSlot, footprint, modelDims, rng, type Lot, type VenueKind } from "@phlife/shared";
+import { AD_CAMPAIGNS, AD_MARKET, rotationPeriod, COAST, FACING_DEG, FALLBACK_AD, MAP_H, MAP_W, SCATTER, VENUES, WORLD, adForSlot, footprint, modelDims, rng, type Lot, type VenueKind } from "@phlife/shared";
 import type { AssetLibrary, KitName } from "./assets";
 import { isPrefab, prefab } from "./prefabs";
 import { roofSheetTexture } from "./textures";
@@ -66,14 +66,6 @@ const prefabMaterials = (() => {
       glow: new THREE.MeshBasicMaterial({ vertexColors: true }),
     });
 })();
-
-const EDGE_ROADS = edgeRoads(WORLD);
-/** Is (x, z) on the mainland end of a bridge (so trees don't grow on the road)? */
-function bridgeheadNear(e: (typeof EDGE_ROADS)[number], x: number, z: number) {
-  const c = e.road.rect;
-  if (e.side === "n" || e.side === "s") return x > c.x - 6 && x < c.x + c.w + 6;
-  return z > c.z - 6 && z < c.z + c.d + 6;
-}
 
 export interface CityHandle {
   group: THREE.Group;
@@ -155,8 +147,6 @@ export function buildCity(lib: AssetLibrary): CityHandle {
       x = MAP_W + G + depth;
       z = -G + rand() * (MAP_H + 2 * G);
     }
-    // Keep the bridgeheads clear.
-    if (EDGE_ROADS.some((e) => bridgeheadNear(e, x, z))) continue;
     place(woods[Math.floor(rand() * woods.length)]!, x, 0.3, z, rand() * 360, { scale: 0.85 + rand() * 0.5, variant: i % 4, cast: false });
   }
 

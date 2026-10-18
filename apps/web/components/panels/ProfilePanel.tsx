@@ -44,11 +44,12 @@ export function ProfilePanel({ userId, onClose, onMessage }: { userId: string; o
               <dd>{p.memberSince}</dd>
             </dl>
           </div>
-          <h3 className="section-title">Hustles</h3>
+          <h3 className="section-title">Work</h3>
           <ul className="list">
-            <li className="row"><span>🏗️ {p.titles.employee}</span></li>
-            <li className="row"><span>💻 {p.titles.freelance}</span></li>
-            <li className="row"><span>🍠 {p.titles.business}</span></li>
+            {p.work.length === 0 && <li className="row"><span>New in PH: no job yet</span></li>}
+            {p.work.map((w) => (
+              <li key={w} className="row"><span>{w}</span></li>
+            ))}
           </ul>
           {p.userId !== character.userId && (
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>

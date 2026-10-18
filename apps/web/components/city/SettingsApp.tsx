@@ -96,7 +96,7 @@ export function SettingsApp({
     <Panel title="Settings" icon={<Settings size={20} />} tone="#334155" onClose={onClose}>
       <div className="settings">
         <Section id="display" title="Display">
-          <Row title="Night mode" hint={prefs.theme === "auto" ? "Auto follows the time of day in the game (WAT), not your device clock." : "The interface stays this way. The city's sky still follows the time of day."}>
+          <Row title="Night mode" hint={prefs.theme === "auto" ? "Auto follows the time of day in the game (WAT), not your device clock." : prefs.theme === "dark" ? "The interface and your view of the city stay at night. Other players' worlds aren't changed." : "The interface and your view of the city stay in daylight. Other players' worlds aren't changed."}>
             <Segmented
               label="Night mode"
               value={prefs.theme}

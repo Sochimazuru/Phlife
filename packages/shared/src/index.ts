@@ -23,3 +23,4 @@ export * from "./settings";
 export * from "./community";
 export * from "./help";
 export * from "./hours";
+export * from "./occupation";

@@ -1,6 +1,6 @@
 "use client";
 
-import { Minus, Plus, RotateCcw, RotateCw, Scan } from "lucide-react";
+import { LocateFixed, Maximize, Minimize, Minus, Plus, RotateCcw, RotateCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { VENUES, WORLD, type ServerMessage } from "@phlife/shared";
 import type { WorldView } from "@/game/three/WorldView";
@@ -42,7 +42,38 @@ export function LiveCity({ night, onState }: { night: boolean; onState?: (s: Liv
   const nightRef = useRef(night);
   const [state, setState] = useState<LiveCityState>("poster");
   const [hint, setHint] = useState(true);
+  const [canFullscreen, setCanFullscreen] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
   nightRef.current = night;
+
+  // Fullscreen where the browser allows it (not on iPhone Safari): the whole entrance, so sign-in stays usable.
+  useEffect(() => {
+    setCanFullscreen(!!document.fullscreenEnabled);
+    const sync = () => setFullscreen(!!document.fullscreenElement);
+    document.addEventListener("fullscreenchange", sync);
+    return () => document.removeEventListener("fullscreenchange", sync);
+  }, []);
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+    else void document.documentElement.requestFullscreen().catch(() => undefined);
+  };
+
+  // A place label that lands under the title, account or toolbar boards is hidden rather than half-covered.
+  useEffect(() => {
+    if (state !== "ready") return;
+    const root = host.current?.parentElement;
+    if (!root) return;
+    const boards = () => [...document.querySelectorAll<HTMLElement>(".w-account, .w-city-copy, .live-city-tools, .w-nav > *")].map((e) => e.getBoundingClientRect());
+    const t = window.setInterval(() => {
+      const covers = boards();
+      for (const el of root.querySelectorAll<HTMLElement>(".live-city-place")) {
+        const r = (el.firstElementChild as HTMLElement | null)?.getBoundingClientRect();
+        const hit = !!r && covers.some((b) => r.left < b.right && b.left < r.right && r.top < b.bottom && b.top < r.bottom);
+        el.classList.toggle("covered", hit);
+      }
+    }, 250);
+    return () => window.clearInterval(t);
+  }, [state]);
 
   useEffect(() => onState?.(state), [state, onState]);
 
@@ -88,6 +119,8 @@ export function LiveCity({ night, onState }: { night: boolean; onState?: (s: Liv
           view.debugLook(HOME_VIEW.x, HOME_VIEW.z, HOME_VIEW.dist, HOME_VIEW.yaw);
           for (const v of LABELS) view.bindAnchor(`venue:${v.id}`, el.parentElement?.querySelector<HTMLElement>(`[data-place="${v.id}"]`) ?? null);
           setState("ready");
+          // Diagnostics only (?debug): lets scripted checks read the camera, as on /play.
+          if (new URLSearchParams(location.search).has("debug")) (window as unknown as { __phlifeCity?: unknown }).__phlifeCity = view;
           // Off screen (scrolled down to the sign-up form on a phone): stop drawing.
           io = new IntersectionObserver(([e]) => view?.setPaused(!e!.isIntersecting), { threshold: 0.02 });
           io.observe(el);
@@ -127,22 +160,30 @@ export function LiveCity({ night, onState }: { night: boolean; onState?: (s: Liv
       ))}
       {state === "ready" && (
         <>
-          <div className="live-city-tools" role="group" aria-label="City view">
-            <button type="button" onClick={() => v?.zoomBy(0.75)} aria-label="Zoom in">
+          {/* One toolbar anchored to the city view's right edge (below the navigation), not to the page. */}
+          <div className="live-city-tools" role="toolbar" aria-label="City view" aria-orientation="vertical">
+            <button type="button" onClick={() => v?.zoomBy(0.75)} aria-label="Zoom in" title="Zoom in">
               <Plus size={18} aria-hidden="true" />
             </button>
-            <button type="button" onClick={() => v?.zoomBy(1.33)} aria-label="Zoom out">
+            <button type="button" onClick={() => v?.zoomBy(1.33)} aria-label="Zoom out" title="Zoom out">
               <Minus size={18} aria-hidden="true" />
             </button>
-            <button type="button" onClick={() => v?.rotateBy(-30)} aria-label="Turn left">
+            <span className="sep rot" aria-hidden="true" />
+            <button type="button" className="rot" onClick={() => v?.rotateBy(-30)} aria-label="Turn left" title="Turn left">
               <RotateCcw size={17} aria-hidden="true" />
             </button>
-            <button type="button" onClick={() => v?.rotateBy(30)} aria-label="Turn right">
+            <button type="button" className="rot" onClick={() => v?.rotateBy(30)} aria-label="Turn right" title="Turn right">
               <RotateCw size={17} aria-hidden="true" />
             </button>
-            <button type="button" onClick={() => v?.debugLook(HOME_VIEW.x, HOME_VIEW.z, HOME_VIEW.dist, HOME_VIEW.yaw)} aria-label="Back to the opening view">
-              <Scan size={17} aria-hidden="true" />
+            <span className="sep" aria-hidden="true" />
+            <button type="button" onClick={() => v?.debugLook(HOME_VIEW.x, HOME_VIEW.z, HOME_VIEW.dist, HOME_VIEW.yaw)} aria-label="Back to the opening view" title="Back to the opening view">
+              <LocateFixed size={17} aria-hidden="true" />
             </button>
+            {canFullscreen && (
+              <button type="button" onClick={toggleFullscreen} aria-label={fullscreen ? "Leave full screen" : "Full screen"} aria-pressed={fullscreen} title={fullscreen ? "Leave full screen" : "Full screen"}>
+                {fullscreen ? <Minimize size={17} aria-hidden="true" /> : <Maximize size={17} aria-hidden="true" />}
+              </button>
+            )}
           </div>
           {hint && (
             <p className="live-city-hint" aria-hidden="true">

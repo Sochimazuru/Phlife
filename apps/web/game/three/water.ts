@@ -10,6 +10,8 @@ import { plankTexture, waterNormalTexture } from "./textures";
 export interface WaterHandle {
   group: THREE.Group;
   update(dt: number): void;
+  /** 0 day … 1 night: the creek darkens to an ink teal under the night sky. */
+  setNight(night: number): void;
 }
 
 /** Distance-to-shore gradient painted from the water mask (2 px per metre, 20 m margin). */
@@ -65,6 +67,9 @@ function shallowsTexture(water: Uint8Array): THREE.CanvasTexture {
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
+
+const DAY_WATER = new THREE.Color("#2b6f6a");
+const NIGHT_WATER = new THREE.Color("#0f2b31");
 
 export function buildWater(): WaterHandle {
   const group = new THREE.Group();
@@ -203,6 +208,9 @@ export function buildWater(): WaterHandle {
     update(dt: number) {
       t += dt;
       normal.offset.set(t * 0.004, t * 0.0025);
+    },
+    setNight(night: number) {
+      mat.color.copy(DAY_WATER).lerp(NIGHT_WATER, night);
     },
   };
 }

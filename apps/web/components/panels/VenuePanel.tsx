@@ -88,7 +88,7 @@ function Yard() {
       <Npc name="Mr Tamuno, yard foreman">&ldquo;Boots on, hard hat on. Containers no dey wait for anybody.&rdquo;</Npc>
       <dl className="kv">
         <dt>Your position</dt>
-        <dd>{rank.title}</dd>
+        <dd>{c.xp.employee > 0 ? rank.title : `None yet: your first shift starts you as ${rank.title}`}</dd>
         <dt>Pay per shift</dt>
         <dd>
           {formatNaira(pay)}

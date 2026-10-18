@@ -18,7 +18,7 @@ import {
   type CharacterDTO,
 } from "@phlife/shared";
 import type { RunningServer } from "../src/server";
-import { bootServer } from "./helpers";
+import { Client, bootServer } from "./helpers";
 import { connect, joinAs, sleep } from "./ws";
 
 let srv: RunningServer;
@@ -446,6 +446,24 @@ describe("housing, furniture and streaming", () => {
 });
 
 describe("onboarding and life paths", () => {
+  it("saves each player's own path from their answers, keeps it through a new sign-in, and never lists it as a job", async () => {
+    const creator = await joinAs(srv);
+    const pro = await joinAs(srv);
+    const c = await creator.client.post<{ character: CharacterDTO }>("/api/onboarding", { answers: { weekend: "creating", money: "audience", learning: "both", spotlight: "online", pace: "chill" } });
+    const p = await pro.client.post<{ character: CharacterDTO }>("/api/onboarding", { answers: { weekend: "reading", money: "salary", learning: "work", spotlight: "behind", pace: "steady" } });
+    expect(c.body.character.lifePath).toBe("creator");
+    expect(p.body.character.lifePath).toBe("professional");
+    // Restored on a fresh session (sign in again with the same account).
+    const again = new Client(srv.url);
+    expect((await again.post("/api/auth/login", { identifier: creator.username, password: "correct horse battery" })).status).toBe(200);
+    expect((await again.get<{ character: CharacterDTO }>("/api/character")).body.character.lifePath).toBe("creator");
+    // The CV's verified record shows the path as an aim and no work until some is done.
+    const cv = await again.get<{ earned: { lifePath: string; work: string[] } }>("/api/cv");
+    expect(cv.body.earned).toMatchObject({ lifePath: "creator", work: [] });
+    creator.conn.ws.close();
+    pro.conn.ws.close();
+  });
+
   it("suggests a path transparently from answers only, lets the player override, and gates path missions", async () => {
     const a = await joinAs(srv);
     const q = await a.client.get<{ questions: unknown[] }>("/api/onboarding");

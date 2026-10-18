@@ -79,7 +79,8 @@ export interface PublicProfile {
   appearance: CharacterDTO["appearance"];
   outfit: string;
   home: string;
-  titles: { employee: string; freelance: string; business: string };
+  work: string[];
+  occupation: string | null;
   memberSince: string;
 }
 
@@ -376,7 +377,8 @@ export interface Cv {
 export interface Earned {
   name: string;
   lifePath: string | null;
-  ranks: Record<string, string>;
+  /** Work actually done (empty for a newcomer). */
+  work: string[];
   skills: Record<string, number>;
   followers: number;
 }

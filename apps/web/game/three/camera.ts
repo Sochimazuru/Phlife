@@ -203,8 +203,10 @@ export class CameraRig {
     // While a panel or the phone has the input, hold the "you looked around" clock: closing it must show the
     // view you left, not one that drifted back to the player behind the phone.
     if (!this.enabled && this.lastUserMove > 0) this.lastUserMove = performance.now();
-    // Follow mode: a few seconds after you stop looking around, ease back to the player (never in map view).
-    if (this.mode === "follow" && !this.following && this.pitchOverride === null && this.pointers.size === 0 && this.lastUserMove > 0 && performance.now() - this.lastUserMove > 2500) {
+    // Follow mode: a few seconds after you stop looking around, ease back to the player — in the close views
+    // only. The Above view is for exploring the city: it stays where you pan it ("Centre on me" brings you
+    // back). It used to spring back 2.5 s after every pan, so you could never move far across the map.
+    if (this.mode === "follow" && this.activeView !== "above" && !this.following && this.pitchOverride === null && this.pointers.size === 0 && this.lastUserMove > 0 && performance.now() - this.lastUserMove > 2500) {
       this.following = true;
       this.lastUserMove = 0;
     }

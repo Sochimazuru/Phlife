@@ -12,6 +12,7 @@ import {
   employeeRank,
   freelanceLevel,
   isHungry,
+  occupation,
   propertyById,
   skillLevel,
   standTier,
@@ -106,7 +107,9 @@ export function MePanel({ onClose, onOpenGoals, onOpenSettings, onOpenPeople, on
             <dd>{c.name}</dd>
             <dt>Home</dt>
             <dd>{prop ? prop.name : HOMES.find((h) => h.id === c.home)?.name}</dd>
-            <dt>Path</dt>
+            <dt>Work</dt>
+            <dd>{occupation(c.xp) ?? "No job yet"}</dd>
+            <dt>Life path (your aim)</dt>
             <dd>{LIFE_PATHS.find((p) => p.id === c.lifePath)?.name ?? "Not chosen yet"}</dd>
             <dt>Daily streak</dt>
             <dd>{c.dailyStreak} day(s)</dd>
@@ -217,7 +220,7 @@ export function MePanel({ onClose, onOpenGoals, onOpenSettings, onOpenPeople, on
                   <BriefcaseBusiness size={14} aria-hidden="true" /> Employee
                 </b>
                 <small>
-                  {employeeRank(c.xp.employee).title} · {c.xp.employee} XP
+                  {c.xp.employee > 0 ? `${employeeRank(c.xp.employee).title} · ${c.xp.employee} XP` : "Not started: your first yard shift makes you a Yard Assistant"}
                 </small>
               </div>
             </li>
@@ -227,7 +230,7 @@ export function MePanel({ onClose, onOpenGoals, onOpenSettings, onOpenPeople, on
                   <Laptop size={14} aria-hidden="true" /> Freelancer
                 </b>
                 <small>
-                  Level {freelanceLevel(c.xp.freelance)} · {c.xp.freelance} XP
+                  {c.xp.freelance > 0 ? `Level ${freelanceLevel(c.xp.freelance)} · ${c.xp.freelance} XP` : "Not started: gigs at the Co-Work Hub"}
                 </small>
               </div>
             </li>
@@ -237,7 +240,7 @@ export function MePanel({ onClose, onOpenGoals, onOpenSettings, onOpenPeople, on
                   <Store size={14} aria-hidden="true" /> Business owner
                 </b>
                 <small>
-                  {standTier(c.standTier).name} · level {businessLevel(c.xp.business)}/{BUSINESS_LEVELS.length} · {c.xp.business} XP
+                  {c.xp.business > 0 ? `${standTier(c.standTier).name} · level ${businessLevel(c.xp.business)}/${BUSINESS_LEVELS.length} · ${c.xp.business} XP` : "Not started: run your bole stand"}
                 </small>
               </div>
             </li>

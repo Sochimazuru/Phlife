@@ -121,6 +121,7 @@ interface WorldLike {
   setDoors?(doors: { key: string; x: number; z: number }[]): void;
   photo?(): string | null;
   setInterfaceTheme?(t: "light" | "dark"): void;
+  setNightMode?(mode: "auto" | "dark" | "light"): void;
   setPlayerAds?(ads: import("@/lib/api").LiveAd[]): void;
   boardNow?(slot: number): { player: import("@/lib/api").LiveAd | null; title: string; line: string; advertiser: string } | null;
   qualityTier?: "low" | "medium" | "high";
@@ -461,7 +462,12 @@ export function GameShell() {
     };
   }, []);
   useEffect(() => ui.setServerOffset(serverOffsetMs), [serverOffsetMs]);
-  // The map view follows the interface theme (Auto/On/Off); the street-level world keeps its own day/night.
+  // One preference (Settings → Night mode) drives the interface theme and how this player's city is lit:
+  // On is a night city, Off a daylight city, Auto follows the game clock (as the interface does).
+  useEffect(() => {
+    if (ready) worldRef.current?.setNightMode?.(uiPrefs.theme);
+  }, [ready, uiPrefs.theme]);
+  // The map view also follows the resolved interface theme.
   useEffect(() => {
     if (!ready) return;
     const sync = () => worldRef.current?.setInterfaceTheme?.(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
@@ -1067,7 +1073,7 @@ export function GameShell() {
       )}
       {controlsHidden && ready && !panel && (
         <button className="show-controls glass" onClick={() => setControlsHidden(false)} aria-label="Show controls">
-          <Eye size={16} aria-hidden="true" /> Show controls
+          <Eye size={16} aria-hidden="true" /> <span className="show-controls-label">Show controls</span>
         </button>
       )}
       {showStick && <Joystick onChange={(v) => worldRef.current?.setStick?.(v)} />}
@@ -1086,96 +1092,117 @@ export function GameShell() {
           <DoorOpen size={16} aria-hidden="true" /> Go outside <span className="leave-where">· {space.title}</span>
         </button>
       )}
-      {indoors && mode === "2d" && (
-        <div className="context-card" role="region" aria-label="Indoor scene">
-          <span className="txt">
-            <b>{space.title}</b>
-            <small>Indoor scenes need the 3D renderer. Use the phone apps, or leave.</small>
-          </span>
-          <button className="btn small" onClick={leave}>
-            Leave
-          </button>
-        </div>
-      )}
-
-      {!indoors && near && !panel && !journey && (
-        <div className="context-card" role="region" aria-label="Nearby place">
-          <span className="tile" style={{ background: near.color }} aria-hidden="true">
-            <VenueIcon id={near.id} size={20} />
-          </span>
-          <span className="txt">
-            <b>{near.name}</b>
-            <small>
-              {near.district}
-              {near.realness === "fictional" ? " · fictional" : near.realness === "inspired" ? " · inspired by a real place" : ""}
-              {venueAccess(near).kind !== "inside" ? ` · ${venueAccess(near).label}` : ""}
-            </small>
-          </span>
-          {mode === "3d" && (near.interior || near.id === "home") ? (
-            <>
-              <button className="btn small" onClick={() => enter(near)}>
-                Go inside <kbd aria-hidden="true">E</kbd>
-              </button>
-              <button className="btn small secondary" onClick={() => setPanel(servicePanel(near.id))}>
-                Services
-              </button>
-            </>
-          ) : (
-            <button className="btn small" onClick={() => setPanel(servicePanel(near.id))}>
-              Open <kbd aria-hidden="true">E</kbd>
-            </button>
-          )}
-        </div>
-      )}
-
-
-      {!indoors && doorHere && !near && !panel && !journey && (
-        <div className="context-card" role="region" aria-label="Front door">
-          <span className="tile" style={{ background: "#a16207" }} aria-hidden="true">
-            <House size={20} />
-          </span>
-          <span className="txt">
-            <b>{doorHere === "home" ? (myProp?.name ?? "Your home") : `${visitTarget?.name ?? "A neighbour"}'s home`}</b>
-            <small>{doorHere === "home" ? "Your front door" : "Visits need the owner to be home and to allow you in."}</small>
-          </span>
-          <button className="btn small" onClick={() => enterDoor(doorHere)}>
-            {doorHere === "home" ? "Go inside" : "Visit"} <kbd aria-hidden="true">E</kbd>
-          </button>
-        </div>
-      )}
-      {indoors && (spot.spot || spot.atExit) && !panel && !journey && !placement && (
-        <div className="context-card" role="region" aria-label="Here">
-          <span className="txt">
-            <b>{spot.spot ? spot.spot.label : "Exit"}</b>
-            <small>{space.title}</small>
-          </span>
-          {spot.spot ? (
-            <button className="btn small" onClick={() => runSpot(spot.spot!)}>
-              {spot.spot.action === "rest" ? "Rest" : "Use"} <kbd aria-hidden="true">E</kbd>
-            </button>
-          ) : (
+      {/* Every bottom card lives in one stack: they line up instead of drawing over each other, and on touch
+          screens the stack sits above the joystick rather than covering it. */}
+      <div className={`context-stack${showStick ? " above-stick" : ""}`}>
+        {indoors && mode === "2d" && (
+          <div className="context-card" role="region" aria-label="Indoor scene">
+            <span className="txt">
+              <b>{space.title}</b>
+              <small>Indoor scenes need the 3D renderer. Use the phone apps, or leave.</small>
+            </span>
             <button className="btn small" onClick={leave}>
-              Leave <kbd aria-hidden="true">E</kbd>
+              Leave
             </button>
-          )}
-        </div>
-      )}
+          </div>
+        )}
 
-      {showOnboard && (
-        <div className="context-card onboard" role="region" aria-label="Choose a life path">
-          <span className="txt">
-            <b>What do you want to build in PH?</b>
-            <small>Five quick questions set your first goals.</small>
-          </span>
-          <button className="btn small" onClick={() => setPanel("lifepath")}>
-            Start
-          </button>
-          <button className="btn small secondary" onClick={() => setOnboardDismissed(true)} aria-label="Later">
-            <X size={15} />
-          </button>
-        </div>
-      )}
+        {!indoors && near && !panel && !journey && (
+          <div className="context-card" role="region" aria-label="Nearby place">
+            <span className="tile" style={{ background: near.color }} aria-hidden="true">
+              <VenueIcon id={near.id} size={20} />
+            </span>
+            <span className="txt">
+              <b>{near.name}</b>
+              <small>
+                {near.district}
+                {near.realness === "fictional" ? " · fictional" : near.realness === "inspired" ? " · inspired by a real place" : ""}
+                {venueAccess(near).kind !== "inside" ? ` · ${venueAccess(near).label}` : ""}
+              </small>
+            </span>
+            {mode === "3d" && (near.interior || near.id === "home") ? (
+              <>
+                <button className="btn small" onClick={() => enter(near)}>
+                  Go inside <kbd aria-hidden="true">E</kbd>
+                </button>
+                <button className="btn small secondary" onClick={() => setPanel(servicePanel(near.id))}>
+                  Services
+                </button>
+              </>
+            ) : (
+              <button className="btn small" onClick={() => setPanel(servicePanel(near.id))}>
+                Open <kbd aria-hidden="true">E</kbd>
+              </button>
+            )}
+          </div>
+        )}
 
+
+        {!indoors && doorHere && !near && !panel && !journey && (
+          <div className="context-card" role="region" aria-label="Front door">
+            <span className="tile" style={{ background: "#a16207" }} aria-hidden="true">
+              <House size={20} />
+            </span>
+            <span className="txt">
+              <b>{doorHere === "home" ? (myProp?.name ?? "Your home") : `${visitTarget?.name ?? "A neighbour"}'s home`}</b>
+              <small>{doorHere === "home" ? "Your front door" : "Visits need the owner to be home and to allow you in."}</small>
+            </span>
+            <button className="btn small" onClick={() => enterDoor(doorHere)}>
+              {doorHere === "home" ? "Go inside" : "Visit"} <kbd aria-hidden="true">E</kbd>
+            </button>
+          </div>
+        )}
+        {indoors && (spot.spot || spot.atExit) && !panel && !journey && !placement && (
+          <div className="context-card" role="region" aria-label="Here">
+            <span className="txt">
+              <b>{spot.spot ? spot.spot.label : "Exit"}</b>
+              <small>{space.title}</small>
+            </span>
+            {spot.spot ? (
+              <button className="btn small" onClick={() => runSpot(spot.spot!)}>
+                {spot.spot.action === "rest" ? "Rest" : "Use"} <kbd aria-hidden="true">E</kbd>
+              </button>
+            ) : (
+              <button className="btn small" onClick={leave}>
+                Leave <kbd aria-hidden="true">E</kbd>
+              </button>
+            )}
+          </div>
+        )}
+
+        {showOnboard && (
+          <div className="context-card onboard" role="region" aria-label="Choose a life path">
+            <span className="txt">
+              <b>What do you want to build in PH?</b>
+              <small>Five quick questions set your first goals.</small>
+            </span>
+            <button className="btn small" onClick={() => setPanel("lifepath")}>
+              Start
+            </button>
+            <button className="btn small secondary" onClick={() => setOnboardDismissed(true)} aria-label="Later">
+              <X size={15} />
+            </button>
+          </div>
+        )}
+
+        {ready && character.onboarded && !uiPrefs.tourDone && !touring && !panel && !journey && !near && !indoors && (
+          <div className="context-card onboard" role="region" aria-label="Getting started">
+            <span className="tile" style={{ background: "#0284c7" }} aria-hidden="true">
+              <LifeBuoy size={20} />
+            </span>
+            <span className="txt">
+              <b>New to PHLife?</b>
+              <small>A one-minute tour: walking, the camera, the map and your phone.</small>
+            </span>
+            <button className="btn small" onClick={startTour}>
+              Show me
+            </button>
+            <button className="btn small secondary" onClick={() => ui.set({ tourDone: true })} aria-label="No thanks">
+              <X size={15} />
+            </button>
+          </div>
+        )}
+      </div>
       {touring && (
         <Tour
           onDone={(completed) => {
@@ -1184,23 +1211,6 @@ export function GameShell() {
             if (completed) toast("success", "You're set. Help & Guide on your phone has more answers.");
           }}
         />
-      )}
-      {ready && character.onboarded && !uiPrefs.tourDone && !touring && !panel && !journey && !near && !indoors && (
-        <div className="context-card onboard" role="region" aria-label="Getting started">
-          <span className="tile" style={{ background: "#0284c7" }} aria-hidden="true">
-            <LifeBuoy size={20} />
-          </span>
-          <span className="txt">
-            <b>New to PHLife?</b>
-            <small>A one-minute tour: walking, the camera, the map and your phone.</small>
-          </span>
-          <button className="btn small" onClick={startTour}>
-            Show me
-          </button>
-          <button className="btn small secondary" onClick={() => ui.set({ tourDone: true })} aria-label="No thanks">
-            <X size={15} />
-          </button>
-        </div>
       )}
       {journey && <JourneyOverlay state={journey} onSkip={() => netRef.current?.send({ t: "ride_skip" })} />}
 

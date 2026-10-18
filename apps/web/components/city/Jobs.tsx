@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Briefcase, Building2, FileText, Plus, Trash2 } from "lucide-react";
-import { VENUES, formatNaira, type VenueKind } from "@phlife/shared";
+import { LIFE_PATHS, STARTER_WORK, VENUES, formatNaira, type VenueKind } from "@phlife/shared";
 import { Panel } from "@/components/Panel";
 import { VenueIcon } from "@/components/icons";
 import { api, type Cv, type CvEntry, type Earned, type MyApplication, type OwnedCompany, type Vacancy } from "@/lib/api";
@@ -26,10 +26,10 @@ const CITY_WORK: { venue: VenueKind; title: string; detail: string }[] = [
 ];
 const publicVenues = VENUES.filter((v) => v.id !== "home");
 
-function VenueRow({ venue, title, detail, onWalk, onRide, children }: { venue: string; title: string; detail: string; onWalk: (v: VenueKind) => void; onRide: (v: VenueKind) => void; children?: React.ReactNode }) {
+function VenueRow({ venue, title, detail, suggested, onWalk, onRide, children }: { venue: string; title: string; detail: string; suggested?: boolean; onWalk: (v: VenueKind) => void; onRide: (v: VenueKind) => void; children?: React.ReactNode }) {
   const v = VENUES.find((x) => x.id === venue);
   return (
-    <li className="row" style={{ flexWrap: "wrap" }}>
+    <li className="row" style={{ flexWrap: "wrap" }} data-suggested={suggested || undefined}>
       <div className="row-lead">
         <span className="row-ic" style={{ background: v?.color ?? "#64748b" }} aria-hidden="true">
           {v ? <VenueIcon id={v.id} size={18} /> : <Briefcase size={18} />}
@@ -58,7 +58,11 @@ function VenueRow({ venue, title, detail, onWalk, onRide, children }: { venue: s
 
 /** Jobs: vacancies from residents' companies (apply with your CV), your applications and shifts, your companies. */
 export function JobsHub({ onWalk, onRide, onClose }: Nav) {
-  const { setCharacter, toast, run, busy } = useGame();
+  const { character: me, setCharacter, toast, run, busy } = useGame();
+  // Work that fits the player's life path comes first, marked as a suggestion; every job stays open to everyone.
+  const suggested = me.lifePath ? STARTER_WORK[me.lifePath] : [];
+  const pathName = LIFE_PATHS.find((p) => p.id === me.lifePath)?.name;
+  const cityWork = [...CITY_WORK].sort((a, b) => Number(suggested.some((s) => s.venue === b.venue)) - Number(suggested.some((s) => s.venue === a.venue)));
   const [tab, setTab] = useState<Tab>("find");
   const [vacancies, setVacancies] = useState<Vacancy[]>([]);
   const [apps, setApps] = useState<MyApplication[]>([]);
@@ -169,9 +173,10 @@ export function JobsHub({ onWalk, onRide, onClose }: Nav) {
           </ul>
           <h3 className="section-title">City work</h3>
           <ul className="list">
-            {CITY_WORK.map((w) => (
-              <VenueRow key={w.venue} {...w} onWalk={onWalk} onRide={onRide} />
-            ))}
+            {cityWork.map((w) => {
+              const s = suggested.find((x) => x.venue === w.venue);
+              return <VenueRow key={w.venue} {...w} detail={s ? `Suggested for your ${pathName} path: ${s.why}` : w.detail} suggested={!!s} onWalk={onWalk} onRide={onRide} />;
+            })}
           </ul>
         </>
       )}
@@ -448,16 +453,12 @@ export function CvPanel({ onClose }: { onClose: () => void }) {
             <dd>{earned.name}</dd>
             {earned.lifePath && (
               <>
-                <dt>Life path</dt>
-                <dd>{earned.lifePath}</dd>
+                <dt>Life path (aim)</dt>
+                <dd>{LIFE_PATHS.find((p) => p.id === earned.lifePath)?.name ?? earned.lifePath}</dd>
               </>
             )}
-            {Object.entries(earned.ranks).map(([k, v]) => (
-              <span key={k} style={{ display: "contents" }}>
-                <dt>{k}</dt>
-                <dd>{v}</dd>
-              </span>
-            ))}
+            <dt>Work</dt>
+            <dd>{earned.work.length ? earned.work.join("; ") : "No work yet"}</dd>
             <dt>Skills</dt>
             <dd>
               {Object.entries(earned.skills)

@@ -3,7 +3,7 @@
 // wherever a road crosses water (girders, piers and parapets), and a landscaped roundabout island.
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { COAST, MAP_H, MAP_W, WORLD, edgeRoads, flyoverHeight, rectsOverlap, type Flyover, type Rect } from "@phlife/shared";
+import { WORLD, flyoverHeight, rectsOverlap, shoreEnds, type Flyover, type Rect } from "@phlife/shared";
 
 export { flyoverHeight };
 import type { AssetLibrary } from "./assets";
@@ -151,51 +151,39 @@ function bridges(): THREE.Group {
 }
 
 /**
- * Roads that leave the playable map continue on long bridges across the creek to the mainland (and on into
- * the haze), so no road just stops at the edge of the world. Purely visual: the playable map ends at its edge.
+ * Where a road meets the shore it ends properly: a concrete barrier across the carriageway and walkways a
+ * little short of the water, with a red-and-white chevron board on posts. (Roads used to carry on over the
+ * water on renderer-only bridges to an unreachable mainland; from above they read as roads into the sea.)
  */
-function mainlandBridges(): THREE.Group {
+function shoreEndBarriers(): THREE.Group {
   const group = new THREE.Group();
-  group.name = "mainland-bridges";
-  const G = COAST.mainlandGap;
-  const ON_LAND = 700; // road continues this far onto the mainland
-  const deck: THREE.BufferGeometry[] = [];
+  group.name = "shore-ends";
   const concreteGeo: THREE.BufferGeometry[] = [];
-  const railGeo: THREE.BufferGeometry[] = [];
-  const marks: THREE.BufferGeometry[] = [];
-  for (const { road, side } of edgeRoads(WORLD)) {
+  const reds: THREE.BufferGeometry[] = [];
+  const whites: THREE.BufferGeometry[] = [];
+  const posts: THREE.BufferGeometry[] = [];
+  for (const { road, end } of shoreEnds(WORLD)) {
     const c = road.rect;
-    const across0 = road.axis === "z" ? c.x : c.z;
-    const wid = road.axis === "z" ? c.w : c.d;
-    const walk = 1.6;
-    // Start at the map edge and run outward; `place(s, a)` maps (distance out, offset across) to world x, z.
-    const dir = side === "n" || side === "w" ? -1 : 1;
-    const edge = side === "n" ? 0 : side === "s" ? MAP_H : side === "w" ? 0 : MAP_W;
-    const place = (s: number, a: number): [number, number] => (road.axis === "z" ? [across0 + a, edge + dir * s] : [edge + dir * s, across0 + a]);
-    const seg = (s0: number, s1: number, a0: number, a1: number, y: number, h: number, out: THREE.BufferGeometry[]) => {
-      const [x0, z0] = place(s0, a0);
-      const [x1, z1] = place(s1, a1);
-      out.push(box(Math.abs(x1 - x0), h, Math.abs(z1 - z0), (x0 + x1) / 2, y, (z0 + z1) / 2));
+    const walk = road.sidewalk;
+    const inset = 1.6;
+    // Across the road (a0 → a1, including walkways) at `along` metres from the rect's start.
+    const along = road.axis === "x" ? (end === "start" ? c.x + inset : c.x + c.w - inset) : end === "start" ? c.z + inset : c.z + c.d - inset;
+    const a0 = (road.axis === "x" ? c.z : c.x) - walk;
+    const a1 = (road.axis === "x" ? c.z + c.d : c.x + c.w) + walk;
+    const put = (aFrom: number, aTo: number, y: number, h: number, t: number, out: THREE.BufferGeometry[], off = 0) => {
+      const w = aTo - aFrom;
+      const at = along + off;
+      out.push(road.axis === "x" ? box(t, h, w, at, y, (aFrom + aTo) / 2) : box(w, h, t, (aFrom + aTo) / 2, y, at));
     };
-    const total = G + ON_LAND;
-    // Deck (bridge) and road on land, then walkways and parapets along the bridge.
-    seg(0, G, -walk, wid + walk, -0.35, 0.4, concreteGeo);
-    seg(0, G, 0, wid, 0.04, 0.02, deck);
-    // On the mainland (whose ground sits at y 0.3) the road is laid just above it, not buried under it.
-    seg(G, total, 0, wid, 0.315, 0.02, deck);
-    seg(0, G, -walk, 0, 0.04, 0.12, concreteGeo);
-    seg(0, G, wid, wid + walk, 0.04, 0.12, concreteGeo);
-    seg(0, G, -walk, -walk + 0.3, 0.16, 0.9, railGeo);
-    seg(0, G, wid + walk - 0.3, wid + walk, 0.16, 0.9, railGeo);
-    // Girders and piers down into the water every 24 m.
-    seg(0, G, 1, 1.6, -1.6, 1.3, concreteGeo);
-    seg(0, G, wid - 1.6, wid - 1, -1.6, 1.3, concreteGeo);
-    for (let s = 24; s < G - 4; s += 24) seg(s - 0.8, s + 0.8, 1.2, wid - 1.2, -6, 5.7, concreteGeo);
-    // Lane dashes (and a median barrier on dual carriageways).
-    const m = road.median ?? 0;
-    if (m) seg(0, total, wid / 2 - 0.4, wid / 2 + 0.4, 0.04, 0.8, railGeo);
-    const lanes = m ? [wid / 4 - m / 8, (3 * wid) / 4 + m / 8] : [wid / 2];
-    for (const a of lanes) for (let s = 2; s < total; s += 8) seg(s, s + 4, a - 0.08, a + 0.08, s + 4 <= G ? 0.065 : 0.335, 0.01, marks);
+    // Jersey-style barrier: a wide foot and a narrower top.
+    put(a0, a1, 0, 0.35, 0.7, concreteGeo);
+    put(a0, a1, 0.35, 0.55, 0.38, concreteGeo);
+    // Chevron board across the carriageway: alternating red and white panels, on two posts.
+    const b0 = road.axis === "x" ? c.z : c.x;
+    const bw = road.axis === "x" ? c.d : c.w;
+    const n = Math.max(4, Math.round(bw / 1.2));
+    for (let i = 0; i < n; i++) put(b0 + (bw * i) / n, b0 + (bw * (i + 1)) / n, 1.15, 0.6, 0.08, i % 2 ? whites : reds, 0.15);
+    for (const pa of [b0 + 0.4, b0 + bw - 0.4]) put(pa - 0.06, pa + 0.06, 0.9, 0.9, 0.12, posts, 0.15);
   }
   if (!concreteGeo.length) return group;
   const mk = (g: THREE.BufferGeometry[], mat: THREE.Material, cast = false) => {
@@ -205,9 +193,9 @@ function mainlandBridges(): THREE.Group {
     group.add(mesh);
   };
   mk(concreteGeo, concrete, true);
-  mk(deck, asphalt);
-  mk(railGeo, rail, true);
-  mk(marks, white);
+  mk(reds, new THREE.MeshLambertMaterial({ color: "#c0262d" }));
+  mk(whites, new THREE.MeshLambertMaterial({ color: "#f4f4f2" }));
+  mk(posts, rail);
   return group;
 }
 
@@ -254,7 +242,7 @@ export function buildStructures(_lib: AssetLibrary): StructuresHandle {
   group.name = "structures";
   // Traffic on the deck comes from the shared road graph (traffic.ts), which routes through trips over it.
   for (const f of WORLD.flyovers ?? []) group.add(flyover(f).group);
-  group.add(bridges(), roundabout(), mainlandBridges());
+  group.add(bridges(), roundabout(), shoreEndBarriers());
   return {
     group,
     update() {

@@ -1655,6 +1655,21 @@ export class WorldView {
    * The interface theme (Settings → Display). It changes only the map view's presentation (a night or day
    * look for the whole-city map); the street-level world keeps following the game's own day/night cycle.
    */
+  /** Settings → Night mode (Auto / On / Off): how this player sees the city. Auto follows the game clock. */
+  setNightMode(mode: "auto" | "dark" | "light") {
+    if (this.lookPref === mode) return;
+    this.lookPref = mode;
+    if (this.renderer) {
+      this.updateNight(true);
+      this.renderer.shadowMap.needsUpdate = true;
+    }
+  }
+  private lookPref: "auto" | "dark" | "light" = "auto";
+  /** For checks: the night factor the city is lit with (0 day … 1 night). */
+  get nightLevel() {
+    return this.night;
+  }
+
   setInterfaceTheme(t: "light" | "dark") {
     if (this.uiTheme === t) return;
     this.uiTheme = t;
@@ -1666,6 +1681,10 @@ export class WorldView {
     this.lastNightUpdate = performance.now();
     const day = daylight(Date.now() + this.bridge.serverOffsetMs()); // 0.35 (midnight) … 1 (noon)
     let night = THREE.MathUtils.clamp((0.72 - day) / 0.3, 0, 1);
+    // Night mode On/Off (this player's view only; the shared game clock is untouched): On is a full night city,
+    // Off keeps it in daylight. Auto follows the clock.
+    if (this.lookPref === "dark") night = Math.max(night, 0.92);
+    else if (this.lookPref === "light") night = Math.min(night, 0.08);
     // Map view follows the interface theme: a restrained night map when dark, a daylight map when light.
     if (this.mapView) night = this.uiTheme === "dark" ? Math.max(night, 0.72) : Math.min(night, 0.1);
     this.night = night;
@@ -1678,6 +1697,7 @@ export class WorldView {
       this.hemi.groundColor.set("#5b4a3a");
       (this.scene.background as THREE.Color).set("#1b1a1f");
       (this.scene.fog as THREE.Fog).color.set("#1b1a1f");
+      this.scene.environmentIntensity = 1;
       return;
     }
     this.sun.intensity = THREE.MathUtils.lerp(2.6, 0.25, night);
@@ -1688,6 +1708,9 @@ export class WorldView {
     const bg = new THREE.Color("#b9d2dc").lerp(new THREE.Color("#1c2740"), night);
     (this.scene.background as THREE.Color).copy(bg);
     (this.scene.fog as THREE.Fog).color.copy(bg);
+    // The sky environment map lights every material too; without dimming it the city stayed half-lit at night.
+    this.scene.environmentIntensity = THREE.MathUtils.lerp(1, 0.22, night);
+    this.water?.setNight(night);
     this.city?.update(0, night);
     if (force) this.renderer.toneMappingExposure = 1.05;
   }
