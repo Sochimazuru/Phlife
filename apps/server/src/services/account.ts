@@ -44,6 +44,8 @@ export const RegisterInput = z
     username: z.string().trim().regex(USERNAME_RE, "3–20 letters, numbers or underscores."),
     email: Email,
     password: z.string().max(128),
+    /** PHLife is for adults: the player confirms they are 18 or older (recorded with the time). */
+    adult: z.literal(true, { error: "You must be 18 or older to play PHLife." }),
   })
   .strict();
 
@@ -68,7 +70,7 @@ export async function register(db: Db, input: z.infer<typeof RegisterInput>) {
     const [clash] = await q.query("SELECT 1 FROM characters WHERE lower(name) = lower($1)", [input.username]);
     if (clash) throw new GameError("username_taken", "That username is taken. Try another.", 409);
     try {
-      const [row] = await q.query<{ id: string }>("INSERT INTO users (username, password_hash, email) VALUES ($1, $2, $3) RETURNING id", [input.username, hash, email]);
+      const [row] = await q.query<{ id: string }>("INSERT INTO users (username, password_hash, email, adult_confirmed_at) VALUES ($1, $2, $3, now()) RETURNING id", [input.username, hash, email]);
       return { userId: row!.id, token: await createSession(q, row!.id) };
     } catch (err) {
       // A unique violation aborts the transaction, so tell the cases apart by constraint name, not a query.

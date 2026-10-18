@@ -54,6 +54,7 @@ async function newPlayer(browser, viewport, label, { answerLifePath = false } = 
   await page.getByLabel("Email").fill(`${username}@example.test`);
   await page.getByLabel("Password", { exact: true }).fill("e2e-local-password-1");
   await page.getByLabel("Confirm password").fill("e2e-local-password-1");
+  await page.getByLabel("I'm 18 or older").check();
   await page.getByRole("button", { name: "Create account" }).click();
   // The character: body, hair, clothes, extras (each step a real choice the 3D character wears).
   await page.getByText("Who's moving to PH?").waitFor({ timeout: 60_000 });

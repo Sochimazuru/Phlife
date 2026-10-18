@@ -86,7 +86,7 @@ export const APPEARANCE = { body: "a", skin: "#5c3a24", hair: "lowcut", hairColo
 export async function newPlayer(base: string, name = uniqueName("Res")) {
   const c = new Client(base);
   const username = uniqueName("u");
-  const reg = await c.post("/api/auth/register", { username, email: mail(), password: "correct horse battery" });
+  const reg = await c.post("/api/auth/register", { adult: true, username, email: mail(), password: "correct horse battery" });
   if (reg.status !== 201) throw new Error(`register failed: ${JSON.stringify(reg.body)}`);
   const made = await c.post<{ character: { userId: string; name: string } }>("/api/character", { name, appearance: APPEARANCE });
   if (made.status !== 201) throw new Error(`character failed: ${JSON.stringify(made.body)}`);

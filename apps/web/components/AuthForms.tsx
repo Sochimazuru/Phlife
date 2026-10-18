@@ -33,7 +33,8 @@ function PasswordInput({ id, value, onChange, autoComplete, describedBy, invalid
 const message = (err: unknown) => (err instanceof ApiError ? err.message.replace(/^[a-z]+: /, "") : "Something went wrong. Check your connection and try again.");
 
 export function SignUpForm({ onDone, onSwitch }: { onDone: (me: Me) => void; onSwitch: () => void }) {
-  const ids = { u: useId(), e: useId(), p: useId(), c: useId(), checks: useId() };
+  const ids = { u: useId(), e: useId(), p: useId(), c: useId(), checks: useId(), age: useId() };
+  const [adult, setAdult] = useState(false);
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -46,17 +47,17 @@ export function SignUpForm({ onDone, onSwitch }: { onDone: (me: Me) => void; onS
   const emailOk = EMAIL_RE.test(email.trim());
   const pwOk = checks.every((c) => c.ok);
   const matchOk = confirm.length > 0 && confirm === password;
-  const valid = userOk && emailOk && pwOk && matchOk;
+  const valid = userOk && emailOk && pwOk && matchOk && adult;
   const touch = (k: string) => setTouched((t) => ({ ...t, [k]: true }));
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    setTouched({ u: true, e: true, p: true, c: true });
+    setTouched({ u: true, e: true, p: true, c: true, age: true });
     if (!valid) return;
     setError(null);
     setBusy(true);
     try {
-      onDone(await api.register(username.trim(), email.trim(), password));
+      onDone(await api.register(username.trim(), email.trim(), password, adult));
     } catch (err) {
       setError(message(err));
       setBusy(false);
@@ -106,6 +107,15 @@ export function SignUpForm({ onDone, onSwitch }: { onDone: (me: Me) => void; onS
           {error}
         </p>
       )}
+      <div className="field age-field">
+        <label className="check" htmlFor={ids.age}>
+          <input id={ids.age} type="checkbox" checked={adult} onChange={(e) => setAdult(e.target.checked)} aria-describedby={`${ids.age}-h`} aria-invalid={(touched.age && !adult) || undefined} />
+          <span>I&apos;m 18 or older</span>
+        </label>
+        <span id={`${ids.age}-h`} className={`hint${touched.age && !adult ? " bad" : ""}`}>
+          {touched.age && !adult ? "PHLife is for adults: you must be 18 or older to create an account." : "PHLife is for players aged 18 and over."}
+        </span>
+      </div>
       <p className="auth-legal">
         By creating an account you agree to the{" "}
         <a href="/legal/terms" target="_blank" rel="noopener">

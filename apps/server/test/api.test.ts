@@ -36,7 +36,7 @@ describe("authentication", () => {
   it("registers, reads the session, logs out and logs back in", async () => {
     const c = new Client(srv.url);
     const username = uniqueName("u");
-    expect((await c.post("/api/auth/register", { email: mail(), username, password: "a strong passphrase" })).status).toBe(201);
+    expect((await c.post("/api/auth/register", { adult: true, email: mail(), username, password: "a strong passphrase" })).status).toBe(201);
     expect((await c.get("/api/auth/me")).body).toMatchObject({ user: { username }, hasCharacter: false });
     const oldCookie = c.cookie;
     await c.post("/api/auth/logout");
@@ -52,16 +52,16 @@ describe("authentication", () => {
   it("rejects duplicate usernames, wrong passwords and weak input", async () => {
     const c = new Client(srv.url);
     const username = uniqueName("u");
-    await c.post("/api/auth/register", { email: mail(), username, password: "a strong passphrase" });
-    expect((await new Client(srv.url).post("/api/auth/register", { email: mail(), username, password: "another passphrase" })).status).toBe(409);
+    await c.post("/api/auth/register", { adult: true, email: mail(), username, password: "a strong passphrase" });
+    expect((await new Client(srv.url).post("/api/auth/register", { adult: true, email: mail(), username, password: "another passphrase" })).status).toBe(409);
     expect((await new Client(srv.url).post("/api/auth/login", { username, password: "wrong passphrase" })).status).toBe(401);
     expect((await new Client(srv.url).post("/api/auth/login", { username: "nobody_here", password: "wrong passphrase" })).status).toBe(401);
-    expect((await new Client(srv.url).post("/api/auth/register", { email: mail(), username: "x", password: "short" })).status).toBe(400);
+    expect((await new Client(srv.url).post("/api/auth/register", { adult: true, email: mail(), username: "x", password: "short" })).status).toBe(400);
   });
 
   it("stores passwords hashed, never in plain text", async () => {
     const username = uniqueName("u");
-    await new Client(srv.url).post("/api/auth/register", { email: mail(), username, password: "plaintext check 123" });
+    await new Client(srv.url).post("/api/auth/register", { adult: true, email: mail(), username, password: "plaintext check 123" });
     const [row] = await srv.db.query<{ password_hash: string }>("SELECT password_hash FROM users WHERE username = $1", [username]);
     expect(row!.password_hash.startsWith("scrypt$")).toBe(true);
     expect(row!.password_hash).not.toContain("plaintext");
@@ -85,14 +85,14 @@ describe("character creation", () => {
 
   it("rejects invalid appearance values and offensive names", async () => {
     const c = new Client(srv.url);
-    await c.post("/api/auth/register", { email: mail(), username: uniqueName("u"), password: "a strong passphrase" });
+    await c.post("/api/auth/register", { adult: true, email: mail(), username: uniqueName("u"), password: "a strong passphrase" });
     expect((await c.post("/api/character", { name: "Valid Name", appearance: { ...APPEARANCE, skin: "#00ff00" } })).status).toBe(400);
     expect((await c.post("/api/character", { name: "Fuck", appearance: APPEARANCE })).status).toBe(400);
   });
 
   it("stores the full look (build, clothes, accessories) and keeps it valid", async () => {
     const c = new Client(srv.url);
-    await c.post("/api/auth/register", { email: mail(), username: uniqueName("w"), password: "a strong passphrase" });
+    await c.post("/api/auth/register", { adult: true, email: mail(), username: uniqueName("w"), password: "a strong passphrase" });
     // Unknown garments and colours are refused.
     expect((await c.post("/api/character", { appearance: { ...APPEARANCE, top: "spacesuit" } })).status).toBe(400);
     expect((await c.post("/api/character", { appearance: { ...APPEARANCE, topColor: "#00ff00" } })).status).toBe(400);

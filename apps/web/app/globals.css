@@ -712,9 +712,11 @@ button, [role="button"], .chip { touch-action: manipulation; -webkit-user-select
 .phone-screen { position: relative; flex: 1; min-height: 0; border-radius: 43px; overflow: hidden; background: #0b1220; isolation: isolate; }
 .phone-status { position: absolute; z-index: 3; inset: 0 0 auto; height: 44px; display: flex; align-items: center; justify-content: space-between; padding: 4px 26px 0 30px; color: #f8fafc; font-size: 14px; font-weight: 700; letter-spacing: -0.01em; pointer-events: none; }
 .phone-on-light .phone-status { color: var(--ink-900); }
-.phone-island { position: absolute; left: 50%; top: 10px; width: 84px; height: 24px; margin-left: -42px; border-radius: 999px; background: #000; }
+.phone-island { position: absolute; z-index: 4; left: 50%; top: 10px; width: 84px; height: 24px; margin-left: -42px; border-radius: 999px; background: #000; }
 .phone-sys { display: inline-flex; align-items: center; gap: 4px; }
-.phone-home { position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding: 54px 18px 112px; display: flex; flex-direction: column; z-index: 1; }
+/* The home screen scrolls in a box that starts under the status bar, so icons never slide beneath the clock,
+   the island or the battery (it used to start at the very top, under the transparent status bar). */
+.phone-home { position: absolute; inset: 44px 0 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding: 10px 18px 112px; display: flex; flex-direction: column; z-index: 1; }
 .phone-home::-webkit-scrollbar, .phone-app-body::-webkit-scrollbar { display: none; }
 .phone-greeting { display: grid; gap: 1px; color: #fff; padding: 6px 4px 14px; }
 .phone-greeting small { color: rgba(255, 255, 255, 0.72); font-size: 12px; font-weight: 650; letter-spacing: 0.01em; }
@@ -764,7 +766,11 @@ button, [role="button"], .chip { touch-action: manipulation; -webkit-user-select
 @media (max-width: 520px), (max-height: 560px) {
   /* ~82% of the width and ~74% of the height on a phone held upright, centred between the HUD and the controls. */
   .phone-overlay { padding: calc(env(safe-area-inset-top) + 64px) 12px calc(env(safe-area-inset-bottom) + 20px); background: rgba(8, 12, 20, 0.24); }
-  .phone { --bezel: 5px; width: min(82vw, 360px, calc(74dvh * 0.62)); height: min(74dvh, 680px); margin-top: 0; border-radius: 38px; }
+  /* Width first (about 82% of the screen), then a real phone's proportions (height ≈ 2.1 × width), never taller
+     than the space between the Close pill and the bottom safe area (the overlay's padding already holds the
+     insets, so they're counted once). The handset used to be capped at 74% of the height separately from its
+     width, which made it squat (0.51 instead of ~0.47) on a 390 × 844 screen. */
+  .phone { --bezel: 5px; --pw: min(82vw, 360px); width: var(--pw); height: min(calc(var(--pw) * 2.1), calc(100dvh - 84px - env(safe-area-inset-top) - env(safe-area-inset-bottom))); margin-top: 0; border-radius: 38px; }
   .phone-screen { border-radius: 33px; }
   .phone-island { top: 8px; width: 72px; height: 20px; margin-left: -36px; }
 }
@@ -1859,14 +1865,17 @@ html:has(.welcome)::-webkit-scrollbar, html:has(.welcome) body::-webkit-scrollba
 .vmarker.picked .lbl { display: inline !important; }
 .vmarker.picked button { padding: 4px 10px 4px 4px !important; z-index: 2; }
 .vmarker.picked { z-index: 3; }
-/* The player on the map: a head with a heading wedge, always above place pins. */
+/* The player's location pin: the landmark pin's own shape (white pill, icon disc, pointed tail), with your
+   head in the disc. Its tail tip, not the middle of the graphic, sits on the anchor point. */
 .me-pin { z-index: 4; }
-.me-pin button { pointer-events: auto; position: relative; transform: translate(-50%, -50%); display: grid; place-items: center; width: 44px; height: 44px; border: 0; padding: 0; background: none; cursor: pointer; }
-.me-pin .me-head { position: relative; width: 26px; height: 26px; border-radius: 50%; overflow: hidden; box-shadow: 0 0 0 3px #fff, 0 0 0 5px #2563eb, 0 4px 10px rgba(0, 0, 0, 0.35); }
-.me-pin .me-hair { position: absolute; left: 0; right: 0; top: 0; height: 38%; }
-.me-pin .me-dir { position: absolute; left: 50%; top: 50%; width: 0; height: 0; border-left: 8px solid transparent; border-right: 8px solid transparent; border-bottom: 14px solid #2563eb; transform: translate(-50%, -50%) rotate(var(--heading, 0deg)) translateY(-24px); transform-origin: 50% 50%; }
-.me-pin .me-lbl { position: absolute; top: 40px; left: 50%; transform: translateX(-50%); padding: 1px 6px; border-radius: 999px; background: #2563eb; color: #fff; font-size: 11px; font-weight: 800; white-space: nowrap; }
-.me-pin[data-edge="1"] .me-lbl::after { content: " · tap to centre"; }
+.me-pin button { transform: translate(-50%, calc(-100% - 6px)); background: #fff; box-shadow: 0 0 0 2px #2563eb, var(--shadow-2); padding: 3px 10px 3px 3px; }
+.me-pin button:hover { transform: translate(-50%, calc(-100% - 8px)); }
+.me-pin button::after { background: #fff; bottom: -5px; box-shadow: 2px 2px 0 0 #2563eb; }
+.me-pin .me-head { position: relative; overflow: hidden; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.9); }
+.me-pin .me-hair { position: absolute; left: 0; right: 0; top: 0; height: 36%; }
+.me-pin .me-face { position: absolute; left: 30%; right: 30%; top: 50%; height: 3px; border-radius: 2px; background: rgba(0, 0, 0, 0.35); box-shadow: 0 -5px 0 -1px rgba(0, 0, 0, 0.4); }
+.me-pin .lbl { color: #1d4ed8; font-weight: 800; display: inline !important; }
+.me-pin[data-edge="1"] .lbl::after { content: " · tap to centre"; }
 .me-pin[data-edge="1"] .me-head { opacity: 0.92; }
 /* Pins never hand a touch to the browser (which would cancel it): taps open them, drags pan the map. */
 .world-overlay .anchor { touch-action: none; }
@@ -1909,3 +1918,7 @@ html:has(.welcome)::-webkit-scrollbar, html:has(.welcome) body::-webkit-scrollba
   .context-stack { left: 150px; right: 150px; }
   .map-controls[aria-label="Camera"] { bottom: calc(90px + env(safe-area-inset-bottom)); }
 }
+
+.age-field .check { display: flex; align-items: center; gap: 10px; font-weight: 650; cursor: pointer; min-height: 40px; }
+.age-field .check input { width: 20px; height: 20px; accent-color: var(--city-creek); }
+html:has(.game-root), html:has(.game-root) body { overscroll-behavior: none; }

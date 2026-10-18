@@ -196,7 +196,7 @@ export interface AmbitionView {
 
 export const api = {
   me: () => request<Me>("GET", "/api/auth/me"),
-  register: (username: string, email: string, password: string) => request<Me>("POST", "/api/auth/register", { username, email, password }, { retryWake: true }),
+  register: (username: string, email: string, password: string, adult: boolean) => request<Me>("POST", "/api/auth/register", { username, email, password, adult }, { retryWake: true }),
   /** Sign in with a username or an email address. */
   login: (identifier: string, password: string) => request<Me>("POST", "/api/auth/login", { identifier, password }, { retryWake: true }),
   recovery: () => request<{ available: boolean; reason: string | null }>("GET", "/api/auth/recovery"),

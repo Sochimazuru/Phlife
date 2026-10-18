@@ -1033,14 +1033,16 @@ export function GameShell() {
                 </button>
               </div>
             ))}
-          {panel === "map" && (
-            <div className="anchor me-pin" ref={anchor("me:pin")}>
-              <button type="button" onClick={() => worldRef.current?.centreMapOnMe?.()} aria-label="You are here. Centre the map on you." data-testid="me-pin">
-                <span className="me-dir" aria-hidden="true" />
-                <span className="me-head" style={{ background: character.appearance.skin }} aria-hidden="true">
+          {/* Your location: a landmark-style pin (same body, icon disc and pointed tail) with your head in the disc;
+              its tip sits on the point just above your character's head. On the map and in the overhead view. */}
+          {(panel === "map" || (panel === null && view === "above" && !indoors)) && (
+            <div className="anchor vmarker me-pin" ref={anchor("me:pin")}>
+              <button type="button" onClick={() => (panel === "map" ? worldRef.current?.centreMapOnMe?.() : worldRef.current?.recenter?.())} aria-label={panel === "map" ? "You are here. Centre the map on you." : "You are here. Centre the view on you."} data-testid="me-pin">
+                <span className="ic me-head" style={{ background: character.appearance.skin }} aria-hidden="true">
                   <span className="me-hair" style={{ background: character.appearance.hairColor ?? "#111" }} />
+                  <span className="me-face" />
                 </span>
-                <span className="me-lbl">You</span>
+                <span className="lbl">You</span>
               </button>
             </div>
           )}

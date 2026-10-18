@@ -28,7 +28,9 @@ export class CameraRig {
   following = true;
   private followPoint = new THREE.Vector3();
   private pointers = new Map<number, { x: number; y: number; startX: number; startY: number; button: number }>();
-  private pinch: { dist: number; angle: number } | null = null;
+  private pinch: { dist: number; angle: number; mx: number; my: number; twist: number; rotating: boolean } | null = null;
+  /** While a zoom eases, the ground point that must stay under the cursor or fingers (screen px). */
+  private zoomAnchor: { world: THREE.Vector3; sx: number; sy: number } | null = null;
   private dragging = false;
   private raycaster = new THREE.Raycaster();
   private ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -148,6 +150,7 @@ export class CameraRig {
   /** Ease to a point (map mode: framing a selected destination). */
   flyTo(x: number, z: number, dist?: number) {
     this.following = false;
+    this.zoomAnchor = null;
     this.goal.set(x, 0, z);
     if (dist) this.goalDist = THREE.MathUtils.clamp(dist, this.limits.minDist, this.limits.maxDist);
     this.clampGoal();
@@ -169,11 +172,13 @@ export class CameraRig {
 
   recenter() {
     this.following = true;
+    this.zoomAnchor = null;
   }
 
   /** Debug/tests: jump the camera. */
   look(x: number, z: number, dist?: number, yawDeg?: number) {
     this.following = false;
+    this.zoomAnchor = null;
     this.snapTo(x, z);
     if (dist) this.dist = this.goalDist = dist;
     if (yawDeg !== undefined) this.yaw = this.goalYaw = THREE.MathUtils.degToRad(yawDeg);
@@ -190,6 +195,14 @@ export class CameraRig {
 
   rotateBy(rad: number) {
     this.goalYaw += rad;
+  }
+
+  /** Zoom by `factor` keeping the ground under the screen point (sx, sy) fixed (wheel, pinch). */
+  zoomAt(factor: number, sx: number, sy: number) {
+    if (this.activeView !== "above") return this.zoomBy(factor);
+    const g = this.groundAt(sx, sy);
+    this.zoomBy(factor);
+    if (g) this.zoomAnchor = { world: g, sx, sy };
   }
 
   /** Unit vectors for screen-up and screen-right on the ground (for keyboard movement). */
@@ -213,23 +226,53 @@ export class CameraRig {
     if (this.activeView !== "above") return this.updateClose(dt);
     if (this.following) {
       // Look a little ahead of the player (screen-up) so the city, not the ground at their feet, fills the view.
-      const ahead = THREE.MathUtils.clamp(this.dist * 0.16, 2, 14);
+      // On a tall portrait screen the bottom holds the place cards and controls, so the player is kept a
+      // little above the middle instead (they used to stand right behind the cards on phones).
+      const ahead = THREE.MathUtils.clamp(this.dist * 0.16, 2, 14) * (this.camera.aspect < 0.75 ? -0.9 : 1);
       this.goal.set(this.followPoint.x - Math.sin(this.yaw) * ahead, this.followPoint.y, this.followPoint.z - Math.cos(this.yaw) * ahead);
     }
     const k = 1 - Math.exp(-dt * (this.following ? 5 : 12));
     this.target.lerp(this.goal, k);
     this.dist += (this.goalDist - this.dist) * (1 - Math.exp(-dt * 10));
     this.yaw += (this.goalYaw - this.yaw) * (1 - Math.exp(-dt * 10));
+    this.placeAbove();
+    if (this.zoomAnchor && !this.following) {
+      // Shift the view so the anchored ground point is back under the cursor/fingers, then place again.
+      const g = this.groundAt(this.zoomAnchor.sx, this.zoomAnchor.sy);
+      if (g) {
+        const d = this.zoomAnchor.world.clone().sub(g);
+        d.y = 0;
+        this.target.add(d);
+        this.goal.add(d);
+        this.placeAbove();
+      }
+      if (Math.abs(this.goalDist - this.dist) < this.goalDist * 0.002) this.zoomAnchor = null;
+    }
+  }
+
+  private placeAbove() {
     const p = this.pitch(this.dist);
     const horiz = Math.cos(p) * this.dist;
     this.camera.position.set(this.target.x + Math.sin(this.yaw) * horiz, this.target.y + Math.sin(p) * this.dist, this.target.z + Math.cos(this.yaw) * horiz);
     this.camera.lookAt(this.target.x, this.target.y + 1, this.target.z);
+    // Depth precision: the near plane follows the distance. A fixed 0.5 m near plane left a 24-bit depth buffer
+    // only ~0.7 m of resolution at the map's 2.4 km (and ~1 cm at 260 m), so the airport's layered surfaces
+    // (6–30 mm apart) and the shoreline water shimmered against each other as the camera moved.
+    const near = THREE.MathUtils.clamp(this.dist * 0.15, 0.5, 300);
+    if (Math.abs(near - this.camera.near) > this.camera.near * 0.05) {
+      this.camera.near = near;
+      this.camera.updateProjectionMatrix();
+    }
     // Keep matrices current even on frames that aren't drawn (picking and DOM anchors project with them).
     this.camera.updateMatrixWorld();
   }
 
   /** Follow and Eyes views: camera tied to the character. */
   private updateClose(dt: number) {
+    if (this.camera.near !== 0.5) {
+      this.camera.near = 0.5; // close to the character: the default near plane
+      this.camera.updateProjectionMatrix();
+    }
     const fp = this.followPoint;
     this.target.set(fp.x, fp.y, fp.z);
     this.goal.copy(this.target);
@@ -307,7 +350,7 @@ export class CameraRig {
     this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY, button: e.button });
     if (this.pointers.size === 2) {
       const [a, b] = this.twoPointers();
-      this.pinch = { dist: Math.hypot(a.x - b.x, a.y - b.y), angle: Math.atan2(b.y - a.y, b.x - a.x) };
+      this.pinch = { dist: Math.hypot(a.x - b.x, a.y - b.y), angle: Math.atan2(b.y - a.y, b.x - a.x), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, twist: 0, rotating: false };
       this.dragging = true;
     }
   };
@@ -320,14 +363,34 @@ export class CameraRig {
     p.y = e.clientY;
     if (this.pointers.size === 2 && this.pinch) {
       const [a, b] = this.twoPointers();
+      const pin = this.pinch;
       const dist = Math.hypot(a.x - b.x, a.y - b.y);
       const angle = Math.atan2(b.y - a.y, b.x - a.x);
-      if (this.pinch.dist > 0) this.zoomBy(this.pinch.dist / dist);
-      let da = angle - this.pinch.angle;
+      const mx = (a.x + b.x) / 2;
+      const my = (a.y + b.y) / 2;
+      // Both fingers moving together pan the map (above view), keeping the ground under them.
+      if (this.activeView === "above") {
+        const g0 = this.groundAt(pin.mx, pin.my);
+        const g1 = this.groundAt(mx, my);
+        if (g0 && g1) {
+          this.following = false;
+          this.goal.add(g0.sub(g1));
+          this.clampGoal();
+          this.target.copy(this.goal);
+        }
+      }
+      // Pinch zooms towards the point between the fingers (see the zoom anchor in update()).
+      if (pin.dist > 0 && dist > 0) this.zoomAt(pin.dist / dist, mx, my);
+      // Twisting turns the view only once it's deliberate (about 9°): small wobbles of the fingers used to
+      // rotate the map back and forth on every move, which read as the map shaking while zooming.
+      let da = angle - pin.angle;
       if (da > Math.PI) da -= Math.PI * 2;
       if (da < -Math.PI) da += Math.PI * 2;
-      this.rotateBy(-da);
-      this.pinch = { dist, angle };
+      pin.twist += da;
+      if (!pin.rotating && Math.abs(pin.twist) > 0.16) pin.rotating = true;
+      if (pin.rotating) this.rotateBy(-da);
+      this.pinch = { ...pin, dist, angle, mx, my };
+      this.lastUserMove = performance.now();
       return;
     }
     if (!this.dragging && Math.hypot(p.x - p.startX, p.y - p.startY) > TAP_SLOP) this.dragging = true;
@@ -349,6 +412,7 @@ export class CameraRig {
     const b = this.groundAt(p.x, p.y);
     if (a && b) {
       this.following = false;
+      this.zoomAnchor = null; // a one-finger pan takes over from any easing zoom
       this.goal.add(a.sub(b));
       this.clampGoal();
       this.target.copy(this.goal);
@@ -372,12 +436,8 @@ export class CameraRig {
     if (this.wheelNeedsModifier && !e.ctrlKey && !e.metaKey) return;
     e.preventDefault();
     const factor = Math.exp(e.deltaY * 0.0012);
-    // Zoom towards the cursor when zooming in.
-    const before = this.groundAt(e.clientX, e.clientY);
-    this.zoomBy(factor);
-    if (before && factor < 1 && !this.following) {
-      this.goal.lerp(before, 1 - factor);
-      this.clampGoal();
-    }
+    // Zoom towards the cursor: the ground under it stays under it while the zoom eases (no drift and return).
+    if (this.following) this.zoomBy(factor);
+    else this.zoomAt(factor, e.clientX, e.clientY);
   };
 }

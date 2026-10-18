@@ -18,7 +18,7 @@ afterAll(async () => {
 const PW = "correct horse battery";
 async function playerNamed(username: string) {
   const c = new Client(srv.url);
-  const reg = await c.post<{ user: { id: string } }>("/api/auth/register", { username, email: mail(), password: PW });
+  const reg = await c.post<{ user: { id: string } }>("/api/auth/register", { adult: true, username, email: mail(), password: PW });
   expect(reg.status).toBe(201);
   expect((await c.post("/api/character", { appearance: APPEARANCE })).status).toBe(201);
   return { client: c, username, userId: reg.body.user.id, name: username };

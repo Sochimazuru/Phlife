@@ -22,7 +22,7 @@ const PW = "kettle under the bridge";
 
 async function signUp(base: string, username = uniqueName("u"), email = mail()) {
   const c = new Client(base);
-  const r = await c.post<{ user: { id: string; username: string } }>("/api/auth/register", { username, email, password: PW });
+  const r = await c.post<{ user: { id: string; username: string } }>("/api/auth/register", { adult: true, username, email, password: PW });
   return { c, r, username, email };
 }
 
@@ -37,26 +37,26 @@ describe("sign-up", () => {
 
   it("rejects duplicate usernames (case-insensitive), reused emails, bad emails and weak passwords", async () => {
     const a = await signUp(srv.url);
-    expect((await new Client(srv.url).post("/api/auth/register", { username: a.username.toUpperCase(), email: mail(), password: PW })).status).toBe(409);
-    const dupEmail = await new Client(srv.url).post<{ error: { code: string; message: string } }>("/api/auth/register", { username: uniqueName("u"), email: a.email.toUpperCase(), password: PW });
+    expect((await new Client(srv.url).post("/api/auth/register", { adult: true, username: a.username.toUpperCase(), email: mail(), password: PW })).status).toBe(409);
+    const dupEmail = await new Client(srv.url).post<{ error: { code: string; message: string } }>("/api/auth/register", { adult: true, username: uniqueName("u"), email: a.email.toUpperCase(), password: PW });
     expect(dupEmail.status).toBe(409);
     expect(dupEmail.body.error.code).toBe("email_unavailable");
     for (const email of ["not-an-email", "a@b", "x y@example.test", ""]) {
-      expect((await new Client(srv.url).post("/api/auth/register", { username: uniqueName("u"), email, password: PW })).status, email).toBe(400);
+      expect((await new Client(srv.url).post("/api/auth/register", { adult: true, username: uniqueName("u"), email, password: PW })).status, email).toBe(400);
     }
     for (const password of ["short", "password123", "12345678"]) {
-      expect((await new Client(srv.url).post("/api/auth/register", { username: uniqueName("u"), email: mail(), password })).status, password).toBe(400);
+      expect((await new Client(srv.url).post("/api/auth/register", { adult: true, username: uniqueName("u"), email: mail(), password })).status, password).toBe(400);
     }
     const u = uniqueName("u");
-    expect((await new Client(srv.url).post("/api/auth/register", { username: u, email: mail(), password: `${u}secret` })).status).toBe(400);
+    expect((await new Client(srv.url).post("/api/auth/register", { adult: true, username: u, email: mail(), password: `${u}secret` })).status).toBe(400);
     for (const username of ["ab", "has space", "way_too_long_username_here", "bad-dash"]) {
-      expect((await new Client(srv.url).post("/api/auth/register", { username, email: mail(), password: PW })).status, username).toBe(400);
+      expect((await new Client(srv.url).post("/api/auth/register", { adult: true, username, email: mail(), password: PW })).status, username).toBe(400);
     }
   });
 
   it("refuses a username that is already someone's public name", async () => {
     const p = await newPlayer(srv.url); // public name differs from its username
-    expect((await new Client(srv.url).post("/api/auth/register", { username: p.name, email: mail(), password: PW })).status).toBe(409);
+    expect((await new Client(srv.url).post("/api/auth/register", { adult: true, username: p.name, email: mail(), password: PW })).status).toBe(409);
   });
 });
 
@@ -144,8 +144,20 @@ describe("password recovery and changes", () => {
     expect(r.body.account.email).toBe(e);
   });
 
+  it("requires the 18+ confirmation and records when it was given", async () => {
+    const username = uniqueName("u");
+    const no = await new Client(srv.url).post<{ error: { message: string } }>("/api/auth/register", { username, email: mail(), password: PW });
+    expect(no.status).toBe(400);
+    const notAdult = await new Client(srv.url).post<{ error: { message: string } }>("/api/auth/register", { adult: false, username, email: mail(), password: PW });
+    expect(notAdult.status).toBe(400);
+    expect(notAdult.body.error.message).toMatch(/18 or older/);
+    expect((await new Client(srv.url).post("/api/auth/register", { adult: true, username, email: mail(), password: PW })).status).toBe(201);
+    const [u] = await srv.db.query<{ adult_confirmed_at: unknown }>("SELECT adult_confirmed_at FROM users WHERE username = $1", [username]);
+    expect(u!.adult_confirmed_at).not.toBeNull();
+  });
+
   it("sets session cookies HttpOnly + SameSite=Lax, and Secure in production config", async () => {
-    const res = await fetch(`${srv.url}/api/auth/register`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username: uniqueName("u"), email: mail(), password: PW }) });
+    const res = await fetch(`${srv.url}/api/auth/register`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ adult: true, username: uniqueName("u"), email: mail(), password: PW }) });
     const sc = res.headers.get("set-cookie") ?? "";
     expect(sc).toMatch(/HttpOnly/i);
     expect(sc).toMatch(/SameSite=Lax/i);

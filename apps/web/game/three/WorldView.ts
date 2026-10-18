@@ -155,6 +155,8 @@ export type { Quality } from "./quality";
 
 /** Clustering keeps the more important places on top: landmarks (tier A) before others. */
 const TIER_RANK: Record<string, number> = { A: 0, B: 1, C: 2 };
+/** Height (m above the feet) of the point the player's location pin marks: just above the head. */
+const ME_PIN_Y = 2.15;
 const CITY_LIMITS: CameraLimits = { minDist: 16, maxDist: 260, bounds: { x0: -10, z0: -10, x1: MAP_W + 10, z1: MAP_H } };
 const VEHICLE_MODEL: Record<string, [string, number]> = {
   keke: ["pf.keke", 0],
@@ -360,11 +362,17 @@ export class WorldView {
     WORLD.billboards.forEach((b, i) => this.anchorPositions.set(`board:${i}`, () => (this.mapView ? new THREE.Vector3(b.x, (b.height ?? 4.2) + 5, b.z) : null)));
     // The player's own marker on the map: at the character's real position (map view only).
     this.anchorPositions.set("me:pin", () => {
-      if (!this.mapView || !this.me) return null;
+      if (!this.me) return null;
+      // Overhead city view: right above the head (the pin's tip marks you). Close views don't show it.
+      if (!this.mapView) {
+        if (this.interior || this.rig.activeView !== "above" || this.journey) return null;
+        const r = this.me.avatar.root.position;
+        return new THREE.Vector3(r.x, r.y + ME_PIN_Y, r.z);
+      }
       if (this.interior && this.spaceDoor) return new THREE.Vector3(this.spaceDoor.x, 3, this.spaceDoor.z);
       if (this.interior) return null;
       const r = this.me.vehicle && this.me.veh ? this.me.vehicle.position : this.me.avatar.root.position;
-      return new THREE.Vector3(r.x, 2.2, r.z);
+      return new THREE.Vector3(r.x, r.y + ME_PIN_Y, r.z);
     });
     // Venue markers are anchored above each venue building (outdoors only).
     for (const v of VENUES) this.anchorPositions.set(`venue:${v.id}`, () => (this.space.id === "city" || this.mapView ? new THREE.Vector3(v.marker.x, v.marker.y, v.marker.z) : null));
@@ -940,6 +948,8 @@ export class WorldView {
     if (a === this.me && this.journey && (this.journey.kind === "flight" || this.journey.kind === "jet")) return null;
     // Close-up views: your own name tag would float in front of the camera.
     if (a === this.me && !key.startsWith("bubble:") && this.rig.activeView !== "above") return null;
+    // Wherever your location pin shows (the map, overhead outdoors), it replaces your name tag; indoors the tag stays.
+    if (a === this.me && key.startsWith("player:") && (this.mapView || (!this.interior && !this.journey))) return null;
     const riding = !!a.vehicle && !!a.veh;
     const base = riding ? a.vehicle!.position : a.avatar.root.position;
     const lift = riding ? (a.veh === "bus" ? 3.4 : a.veh === "chopper" ? 3.6 : 2.6) : key.startsWith("bubble:") ? 3.0 : 2.35;
@@ -975,10 +985,15 @@ export class WorldView {
     return out;
   }
 
+  /** Diagnostics (?debug=1): a world point's screen position (px) after the latest camera update. */
+  debugProject(x: number, y: number, z: number) {
+    const v = new THREE.Vector3(x, y, z).project(this.rig.camera);
+    return [((v.x + 1) / 2) * this.host.clientWidth, ((1 - v.y) / 2) * this.host.clientHeight, this.rig.dist, this.rig.yaw];
+  }
   /** Diagnostics (?debug=1): the character's on-screen position (px), for checking the map's "you" marker. */
   debugProjectMe() {
     if (!this.me) return null;
-    const v = this.me.avatar.root.position.clone().setY(2.2).project(this.rig.camera);
+    const v = this.me.avatar.root.position.clone().setY(this.me.avatar.root.position.y + ME_PIN_Y).project(this.rig.camera);
     return [((v.x + 1) / 2) * this.host.clientWidth, ((1 - v.y) / 2) * this.host.clientHeight];
   }
   /** Diagnostics (?debug=1): traffic state, for checks of stopping, horns and overlaps. */
