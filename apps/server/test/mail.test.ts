@@ -3,7 +3,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { RunningServer } from "../src/server";
 import { resetEmail } from "../src/services/account";
-import { createMailer, type Mailer } from "../src/services/mail";
+import { createMailer, validSender, type Mailer } from "../src/services/mail";
 import { Client, bootServer, newPlayer } from "./helpers";
 
 describe("mailer configuration", () => {
@@ -24,6 +24,31 @@ describe("mailer configuration", () => {
     expect(createMailer({ ...full, SMTP_PORT: "abc" }, "production").enabled).toBe(false);
     expect(warn.mock.calls.flat().join(" ")).not.toContain("app-specific");
     warn.mockRestore();
+  });
+  it("uses SMTP when its settings are there even if MAIL_PROVIDER isn't (the staging case), and says so", () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const { MAIL_PROVIDER: _, ...noProvider } = full;
+    expect(createMailer(noProvider, "production").enabled).toBe(true);
+    expect(log.mock.calls.flat().join(" ")).toContain("using SMTP");
+    log.mockRestore();
+    expect(createMailer({ SMTP_PORT: "465" }, "production").enabled).toBe(false); // a port alone isn't SMTP
+  });
+  it("accepts a named sender and a reply-to, and refuses header injection or a list", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(validSender("PHLife <noreply@mail.phlife.app>")).toBe(true);
+    expect(validSender("noreply@mail.phlife.app")).toBe(true);
+    expect(validSender("PHLife <noreply@mail.phlife.app>\r\nBcc: x@evil.test")).toBe(false);
+    expect(validSender("a@b.c, d@e.f")).toBe(false);
+    expect(validSender("noreply")).toBe(false);
+    expect(createMailer({ ...full, MAIL_FROM: "PHLife <noreply@mail.phlife.app>", MAIL_REPLY_TO: "support@phlife.app" }, "production").enabled).toBe(true);
+    expect(createMailer({ ...full, MAIL_REPLY_TO: "support at phlife" }, "production").enabled).toBe(false);
+    warn.mockRestore();
+  });
+  it("reports a provider it can't reach as a short code, without sending anything", async () => {
+    const m = createMailer({ ...full, SMTP_HOST: "127.0.0.1", SMTP_PORT: "1" }, "production");
+    const r = await m.verify!();
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.code).toMatch(/^[A-Za-z0-9_]{1,24}$/);
   });
   it("builds a reset email whose HTML can't be broken by a username", () => {
     const m = resetEmail("a@example.test", `<img src=x onerror=alert(1)>`, "https://phlife.app/reset?token=abc");

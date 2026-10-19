@@ -410,7 +410,7 @@ export async function business(db: Queryable, r: Range) {
  * What this deployment is and whether its parts answer, measured now. Anything the app can't see (database
  * quota, backups, mail delivery failures) is reported as unknown with where to look, never as fine.
  */
-export async function systemStatus(db: Queryable & { kind: "pglite" | "pg" }, opts: { appEnv: string; startedAt: number; mail: { enabled: boolean; reason?: string } }) {
+export async function systemStatus(db: Queryable & { kind: "pglite" | "pg" }, opts: { appEnv: string; startedAt: number; mail: { enabled: boolean; reason?: string; check?: { state: string; code?: string; at?: string } } }) {
   const t0 = performance.now();
   let ok = true;
   await db.query("SELECT 1").catch(() => (ok = false));
@@ -421,7 +421,7 @@ export async function systemStatus(db: Queryable & { kind: "pglite" | "pg" }, op
   return {
     game: { env: opts.appEnv, commit, startedAt: new Date(opts.startedAt).toISOString(), uptimeSeconds: Math.round((Date.now() - opts.startedAt) / 1000), node: process.version },
     database: { kind: db.kind, reachable: ok, pingMs: ok ? pingMs : null, sizeMb: size.bytes == null ? null : Math.round(Number(size.bytes) / 1048576), migrations: { applied: mig.applied == null ? null : n(mig.applied), latest: (mig.latest as string | null) ?? null }, quota: "Not visible to the app: see the Supabase project's usage page." },
-    mail: opts.mail.enabled ? { configured: true } : { configured: false, note: opts.mail.reason ?? "Outgoing email isn't set up." },
+    mail: opts.mail.enabled ? { configured: true, login: opts.mail.check ?? { state: "unchecked" } } : { configured: false, note: opts.mail.reason ?? "Outgoing email isn't set up." },
     backups: "Not visible to the app: see the Supabase project's backups page.",
   };
 }

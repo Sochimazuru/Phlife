@@ -978,6 +978,15 @@ function hairMaterial(kit: PeopleKit, source: string, color: string, textured: b
 
 const accCache = new Map<string, THREE.BufferGeometry>();
 
+/** A glasses arm from the hinge back to the ear. Built along +Z: lookAt turns a geometry's +Z towards the
+ *  target (built along -Z, the arms pointed forward and out, as if the glasses were on back to front). */
+export function templeArm(hinge: THREE.Vector3, ear: THREE.Vector3): THREE.BufferGeometry {
+  const len = hinge.distanceTo(ear);
+  const arm = new THREE.BoxGeometry(0.0022, 0.0035, len).translate(0, 0, len / 2);
+  arm.lookAt(ear.clone().sub(hinge));
+  return arm.translate(hinge.x, hinge.y, hinge.z);
+}
+
 function glassesGeometry(p: Prep, sun: boolean): { frame: THREE.BufferGeometry; lens: THREE.BufferGeometry } {
   const key = `${p.sex}|glasses|${sun}`;
   const hit = accCache.get(key);
@@ -1004,7 +1013,7 @@ function glassesGeometry(p: Prep, sun: boolean): { frame: THREE.BufferGeometry; 
   const frames: THREE.BufferGeometry[] = [];
   const lenses: THREE.BufferGeometry[] = [];
   // The arms run back along the side of the head to the top of the ear (just outside the skin there).
-  const temple = Math.abs(p.lobeL.x - p.lobeR.x) / 2 - 0.004;
+  const temple = Math.abs(p.lobeL.x - p.lobeR.x) / 2 + 0.006; // outside the ear line: the temples are wider
   for (const e of [p.eyeL, p.eyeR]) {
     const outer = rounded(w + rim * 2, h + rim * 2, rr + rim);
     outer.holes.push(rounded(w, h, rr));
@@ -1014,10 +1023,7 @@ function glassesGeometry(p: Prep, sun: boolean): { frame: THREE.BufferGeometry; 
     const sx = Math.sign(e.x);
     const hinge = new THREE.Vector3(e.x + sx * (w / 2 + rim), e.y + 0.004, z);
     const ear = new THREE.Vector3(sx * temple, e.y - 0.004, p.head.centre.z - 0.01);
-    const len = hinge.distanceTo(ear);
-    const arm = new THREE.BoxGeometry(0.0022, 0.0035, len).translate(0, 0, -len / 2);
-    arm.lookAt(ear.clone().sub(hinge));
-    frames.push(arm.translate(hinge.x, hinge.y, hinge.z));
+    frames.push(templeArm(hinge, ear));
   }
   const bridgeW = Math.abs(p.eyeL.x - p.eyeR.x) - w - rim * 2;
   frames.push(new THREE.BoxGeometry(Math.max(0.004, bridgeW), 0.0028, 0.003).translate((p.eyeL.x + p.eyeR.x) / 2, p.eyeL.y + h * 0.18, z + 0.0015));

@@ -106,6 +106,18 @@ describe("password recovery and changes", () => {
     expect(a.body.available).toBe(false);
   });
 
+  it("refuses an expired link and leaves the password unchanged", async () => {
+    const { username, email } = await signUp(srv.url);
+    await new Client(srv.url).post("/api/auth/forgot", { identifier: username });
+    await new Promise((r) => setTimeout(r, 50));
+    const token = /token=([A-Za-z0-9_-]+)/.exec(mailer.sent.at(-1)!.text)![1]!;
+    await srv.db.query("UPDATE password_resets SET expires_at = now() - interval '1 minute' WHERE user_id = (SELECT id FROM users WHERE lower(username) = lower($1))", [username]);
+    const r = await new Client(srv.url).post<{ error: { code: string } }>("/api/auth/reset", { token, password: "a different passphrase" });
+    expect(r.status).toBe(400);
+    expect(r.body.error.code).toBe("bad_token");
+    expect((await new Client(srv.url).post("/api/auth/login", { identifier: email, password: PW })).status).toBe(200);
+  });
+
   it("sends a one-time link only to a matching account, resets, and signs every session out", async () => {
     const { c, username, email } = await signUp(srv.url);
     const before = mailer.sent.length;

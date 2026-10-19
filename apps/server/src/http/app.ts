@@ -158,6 +158,15 @@ const STARTED_AT = Date.now();
 
 export function createApp({ db, config, bus, onlineCount, roomSummary, world = NO_WORLD, payments, mailer }: AppDeps) {
   const mail: Mailer = mailer ?? createMailer(process.env, config.nodeEnv);
+  // Prove the provider accepts our login once at start-up (nothing is sent); the console shows the result.
+  // Render accepting the settings says nothing about whether the credentials work.
+  const mailCheck: { state: "unchecked" | "ok" | "failed"; code?: string; at?: string } = { state: "unchecked" };
+  if (mail.enabled && mail.verify)
+    void mail.verify().then((r) => {
+      Object.assign(mailCheck, r.ok ? { state: "ok" } : { state: "failed", code: r.code }, { at: new Date().toISOString() });
+      if (r.ok) console.log("[mail] provider accepted the SMTP login; password-reset email is on.");
+      else console.warn(`[mail] provider rejected the SMTP login (${r.code}); reset emails will fail until the settings are fixed.`);
+    });
   const app = express();
   const provider: PaymentProvider = payments ?? new FlutterwaveProvider(config.billing);
   app.disable("x-powered-by");
@@ -810,7 +819,7 @@ export function createApp({ db, config, bus, onlineCount, roomSummary, world = N
   app.get("/api/admin/billing", requireAdmin, adminView("billing", (req) => billingStats(db, range(req), config.billing.mode, config.billing.enabled)));
   app.get("/api/admin/activity", requireAdmin, adminView("activity", (req) => activity(db, range(req))));
   app.get("/api/admin/business", requireAdmin, adminView("business", (req) => business(db, range(req))));
-  app.get("/api/admin/health", requireAdmin, adminView("health", async (req) => ({ ...(await health(db, range(req), live())), system: await systemStatus(db, { appEnv: config.appEnv, startedAt: STARTED_AT, mail: { enabled: mail.enabled, reason: mail.reason } }) })));
+  app.get("/api/admin/health", requireAdmin, adminView("health", async (req) => ({ ...(await health(db, range(req), live())), system: await systemStatus(db, { appEnv: config.appEnv, startedAt: STARTED_AT, mail: { enabled: mail.enabled, reason: mail.reason, check: mailCheck } }) })));
   app.get(
     "/api/admin/audit",
     requireAdmin,

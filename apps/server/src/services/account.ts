@@ -8,7 +8,7 @@ import { getDummyHash, hashPassword, verifyPassword } from "../auth/passwords";
 import { createSession } from "../auth/sessions";
 import { GameError, isUniqueViolation } from "../errors";
 import { track } from "./analytics";
-import type { MailMessage, Mailer } from "./mail";
+import { mailErrorCode, type MailMessage, type Mailer } from "./mail";
 
 export const USERNAME_RE = /^[A-Za-z0-9_]{3,20}$/;
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -190,11 +190,11 @@ export async function forgot(db: Db, mailer: Mailer, publicBaseUrl: string, inpu
       void mailer
         .send(resetEmail(u.email, u.username, `${publicBaseUrl}/reset?token=${token}`))
         .then(
-          () => track(db, "mail.sent", userId, { kind: "reset" }),
+          () => (console.log("[mail] password reset email accepted by the provider"), track(db, "mail.sent", userId, { kind: "reset" })),
           (err: unknown) => {
-            const code = (err as { code?: unknown; responseCode?: unknown })?.responseCode ?? (err as { code?: unknown })?.code ?? "error";
-            console.warn(`[mail] password reset email failed (${String(code).slice(0, 24)})`);
-            return track(db, "mail.failed", userId, { kind: "reset", code: String(code).slice(0, 24) });
+            const code = mailErrorCode(err);
+            console.warn(`[mail] password reset email failed (${code})`);
+            return track(db, "mail.failed", userId, { kind: "reset", code });
           },
         );
     }

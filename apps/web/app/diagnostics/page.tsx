@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { PIXEL_BUDGET, gpuFamily, previousDeviceDiag, recommendedQuality, renderPixelRatio } from "@/game/three/quality";
+import { PIXEL_BUDGET, gpuFamily, previousDeviceDiag, recommendedQuality, renderPixelRatio, touchFirst } from "@/game/three/quality";
 
 type Row = [string, string];
 
@@ -17,7 +17,7 @@ export default function DiagnosticsPage() {
     const dpr = window.devicePixelRatio || 1;
     out.push(["Screen (CSS px)", `${screen.width} × ${screen.height}`], ["Window (CSS px)", `${innerWidth} × ${innerHeight}`], ["Device pixel ratio", String(dpr)]);
     out.push(["Device memory", nav.deviceMemory !== undefined ? `${nav.deviceMemory} GB (as reported)` : "not reported by this browser"], ["CPU threads", String(nav.hardwareConcurrency ?? "not reported")]);
-    out.push(["Touch-first", matchMedia("(pointer: coarse)").matches && !matchMedia("(any-pointer: fine)").matches ? "yes" : "no"]);
+    out.push(["Touch-first", touchFirst({ primaryCoarse: matchMedia("(pointer: coarse)").matches, anyFine: matchMedia("(any-pointer: fine)").matches }) ? "yes" : "no"]);
     // Why a touch tablet can read "no": a pen, keyboard trackpad or mouse also counts as a fine pointer.
     out.push(["Primary pointer", matchMedia("(pointer: coarse)").matches ? "touch" : matchMedia("(pointer: fine)").matches ? "fine (mouse, trackpad or pen)" : "none"], ["Fine pointer also present", matchMedia("(any-pointer: fine)").matches ? "yes (pen, mouse or trackpad)" : "no"]);
     let renderer = "";

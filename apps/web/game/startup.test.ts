@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { MAP_H, MAP_W } from "@phlife/shared";
 import { GROUND_PPM } from "./three/ground";
 import { freeSourceAfterUpload } from "./three/palette";
-import { PIXEL_BUDGET, gpuFamily, lighterQuality, recommendedQuality, renderPixelRatio } from "./three/quality";
+import { PIXEL_BUDGET, gpuFamily, lighterQuality, recommendedQuality, renderPixelRatio, touchFirst } from "./three/quality";
 import { beginWorldLoad, endWorldLoad } from "../lib/loadGuard";
 import { ApiError, api, onServerWaking, retryableStatus } from "../lib/api";
 
@@ -39,6 +39,15 @@ describe("graphics tier for the device", () => {
   it("starts touch-first tablets on Medium like phones (iPads report no memory)", () => {
     expect(recommendedQuality(false, { coarse: true })).toBe("medium");
     expect(recommendedQuality(false, { coarse: true, deviceMemory: 8 })).toBe("medium");
+  });
+  it("counts a touch tablet with a pen or trackpad as touch-first, but not a touchscreen laptop or a desktop", () => {
+    const tier = (primaryCoarse: boolean, anyFine: boolean, deviceMemory?: number) => recommendedQuality(false, { coarse: touchFirst({ primaryCoarse, anyFine }), deviceMemory });
+    expect(tier(true, true, 8)).toBe("medium"); // hybrid touch-and-pen tablet (the Adreno 830 one: 8 GB reported)
+    expect(tier(true, false, 8)).toBe("medium"); // touch only
+    expect(tier(true, false)).toBe("medium"); // iPad: no memory reported
+    expect(tier(false, true, 8)).toBe("high"); // mouse-only desktop
+    expect(tier(false, true)).toBe("high"); // touchscreen laptop: fine primary pointer
+    expect(tier(true, true, 2)).toBe("low"); // low memory still wins
   });
   it("keeps every tier's drawing buffer within its pixel budget on a large high-density screen", () => {
     const tablet = { w: 1280, h: 800 };

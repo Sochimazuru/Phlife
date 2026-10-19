@@ -643,7 +643,7 @@ interface HealthData {
   system?: {
     game: { env: string; commit: string | null; startedAt: string; uptimeSeconds: number; node: string };
     database: { kind: string; reachable: boolean; pingMs: number | null; sizeMb: number | null; migrations: { applied: number | null; latest: string | null }; quota: string };
-    mail: { configured: boolean; note?: string };
+    mail: { configured: boolean; note?: string; login?: { state: "unchecked" | "ok" | "failed"; code?: string } };
     backups: string;
   };
   rides: { cancelled: number; stuck: number };
@@ -674,7 +674,11 @@ function System({ s, sent, failed }: { s: NonNullable<HealthData["system"]>; sen
         <dt>Backups</dt>
         <dd>{s.backups}</dd>
         <dt>Account email</dt>
-        <dd>{s.mail.configured ? `Configured · ${num(sent)} sent, ${num(failed)} failed in this range` : `Not configured: ${s.mail.note}`}</dd>
+        <dd>
+          {s.mail.configured
+            ? `Configured · provider login ${s.mail.login?.state === "ok" ? "accepted" : s.mail.login?.state === "failed" ? `rejected (${s.mail.login.code})` : "not checked yet"} · ${num(sent)} sent, ${num(failed)} failed in this range`
+            : `Not configured: ${s.mail.note}`}
+        </dd>
       </dl>
     </Card>
   );

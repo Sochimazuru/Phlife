@@ -2,10 +2,12 @@
 
 export type Quality = "high" | "medium" | "low";
 
-/** A sensible starting tier: software rendering → Low; ≤ 2 GB → Low; touch-first devices (phones and tablets)
- *  or ≤ 4 GB → Medium; otherwise High. Tablets used to get High because only small touch screens were
- *  stepped down, which gave a tablet a drawing buffer several times its phone's (and iPads, which don't report
- *  their memory, always got High). */
+/** A sensible starting tier: software rendering → Low; ≤ 2 GB → Low; touch-first devices (phones and tablets,
+ *  including touch tablets with a pen or keyboard trackpad) or ≤ 4 GB → Medium; otherwise High. Only the
+ *  starting tier: every tier stays available in Settings. Tablets used to get High because only small touch
+ *  screens were stepped down (and iPads, which don't report their memory, always got High); a touch tablet
+ *  with a pen still got High because the pen counted as a fine pointer, and loading at High was what crashed
+ *  one (an Adreno 830 tablet at a 4 MP canvas, 18 Oct 2026). */
 export function recommendedQuality(softwareGL: boolean, env: { deviceMemory?: number; coarseSmall?: boolean; coarse?: boolean } = browserEnv()): Quality {
   if (softwareGL) return "low";
   const mem = env.deviceMemory;
@@ -33,14 +35,24 @@ export function renderPixelRatio(q: Quality, dpr: number, cssW: number, cssH: nu
 /** One tier lighter (used after an interrupted load). */
 export const lighterQuality = (q: Quality): Quality => (q === "high" ? "medium" : "low");
 
+/**
+ * Touch-first: the primary pointer is a finger. A pen, keyboard trackpad or mouse attached to a touch tablet
+ * doesn't change that (they only add a fine pointer). A touchscreen laptop or a desktop reports a fine primary
+ * pointer, so it isn't touch-first even when it also has a touchscreen.
+ */
+export function touchFirst(m: { primaryCoarse: boolean; anyFine: boolean }): boolean {
+  return m.primaryCoarse;
+}
+
 function browserEnv(): { deviceMemory?: number; coarseSmall?: boolean; coarse?: boolean } {
   if (typeof window === "undefined") return {};
   return {
     // Chrome reports RAM rounded down to 0.25–8 GB (capped at 8); other browsers leave it undefined.
     deviceMemory: (navigator as Navigator & { deviceMemory?: number }).deviceMemory,
     coarseSmall: !!window.matchMedia?.("(pointer: coarse)").matches && Math.min(window.innerWidth, window.innerHeight) < 700,
-    // Touch-first, any size. iPadOS reports a desktop user agent, so this is a media query, not a UA check.
-    coarse: !!window.matchMedia?.("(pointer: coarse)").matches && !window.matchMedia?.("(any-pointer: fine)").matches,
+    // Touch-first, any size, with or without a pen. iPadOS reports a desktop user agent, so this is a media
+    // query, not a UA check.
+    coarse: touchFirst({ primaryCoarse: !!window.matchMedia?.("(pointer: coarse)").matches, anyFine: !!window.matchMedia?.("(any-pointer: fine)").matches }),
   };
 }
 
