@@ -5,8 +5,9 @@
 //                              developer can test the reset flow locally. Refused when NODE_ENV=production.
 //   MAIL_PROVIDER=smtp       → a real provider over SMTP with TLS (Resend: smtp.resend.com, port 465, user
 //                              "resend", password = the API key; Zoho: smtppro.zoho.eu). Settings come from
-//                              server environment variables only: SMTP_HOST, SMTP_PORT (465 = TLS from the
-//                              start, 587 = STARTTLS, required), SMTP_USER, SMTP_PASS (from the host's secret
+//                              server environment variables only: SMTP_HOST, SMTP_PORT (465 or 2465 = TLS from
+//                              the start, others = STARTTLS, required; Render's free instances block 25, 465
+//                              and 587, so use 2465 there), SMTP_USER, SMTP_PASS (from the host's secret
 //                              store), MAIL_FROM (e.g. "PHLife <noreply@mail.phlife.app>") and optionally
 //                              MAIL_REPLY_TO (e.g. support@phlife.app). If MAIL_PROVIDER is unset but SMTP_HOST
 //                              is, SMTP is meant: it's used (and the inference logged). Incomplete settings
@@ -68,7 +69,10 @@ export function createMailer(env: NodeJS.ProcessEnv, nodeEnv: string): Mailer {
   return off();
 }
 
-/** SMTP over TLS only (implicit on 465, required STARTTLS otherwise); certificates are always verified. */
+/** Ports where the connection is TLS from the first byte (465, and the alternative 2465 some providers offer). */
+const IMPLICIT_TLS = [465, 2465];
+
+/** SMTP over TLS only (implicit on 465/2465, required STARTTLS otherwise); certificates are always verified. */
 function smtpMailer(env: NodeJS.ProcessEnv): Mailer {
   const host = (env.SMTP_HOST ?? "").trim();
   const port = Number(env.SMTP_PORT ?? 465);
@@ -89,8 +93,8 @@ function smtpMailer(env: NodeJS.ProcessEnv): Mailer {
   const transport = nodemailer.createTransport({
     host,
     port,
-    secure: port === 465,
-    requireTLS: port !== 465,
+    secure: IMPLICIT_TLS.includes(port),
+    requireTLS: !IMPLICIT_TLS.includes(port),
     auth: { user, pass },
     tls: { rejectUnauthorized: true, minVersion: "TLSv1.2" },
     connectionTimeout: 15_000,

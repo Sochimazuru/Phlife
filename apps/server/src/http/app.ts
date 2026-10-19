@@ -265,12 +265,11 @@ export function createApp({ db, config, bus, onlineCount, roomSummary, world = N
     "/api/auth/forgot",
     recoveryLimit,
     h(async (req, res) => {
-      const out = await forgot(db, mail, config.publicBaseUrl, parse(ForgotInput, req.body));
-      res.status(202).json(
-        out.delivery === "unavailable"
-          ? { ok: false, available: false, message: mail.reason ?? "Password recovery isn't available yet." }
-          : { ok: true, available: true, message: "If an account matches, we've sent a reset link to its email. It works for 30 minutes." },
-      );
+      const input = parse(ForgotInput, req.body);
+      if (!mail.enabled) return res.status(202).json({ ok: false, available: false, message: mail.reason ?? "Password recovery isn't available yet." });
+      // Answer first, then look the account up: the reply takes the same time whether or not it exists.
+      res.status(202).json({ ok: true, available: true, message: "If an account matches, we've sent a reset link to its email. It works for 30 minutes." });
+      void forgot(db, mail, config.publicBaseUrl, input).catch(() => console.warn("[mail] password reset request failed before sending"));
     }),
   );
   app.post(

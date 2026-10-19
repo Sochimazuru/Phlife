@@ -109,7 +109,7 @@ describe("password recovery and changes", () => {
   it("refuses an expired link and leaves the password unchanged", async () => {
     const { username, email } = await signUp(srv.url);
     await new Client(srv.url).post("/api/auth/forgot", { identifier: username });
-    await new Promise((r) => setTimeout(r, 50));
+    await new Promise((r) => setTimeout(r, 100));
     const token = /token=([A-Za-z0-9_-]+)/.exec(mailer.sent.at(-1)!.text)![1]!;
     await srv.db.query("UPDATE password_resets SET expires_at = now() - interval '1 minute' WHERE user_id = (SELECT id FROM users WHERE lower(username) = lower($1))", [username]);
     const r = await new Client(srv.url).post<{ error: { code: string } }>("/api/auth/reset", { token, password: "a different passphrase" });
@@ -124,6 +124,7 @@ describe("password recovery and changes", () => {
     const unknown = await new Client(srv.url).post<{ message: string }>("/api/auth/forgot", { identifier: "nobody@example.test" });
     const known = await new Client(srv.url).post<{ message: string }>("/api/auth/forgot", { identifier: username });
     expect(known.body).toEqual(unknown.body); // same answer either way
+    await new Promise((r) => setTimeout(r, 100)); // the lookup and send happen after the answer
     expect(mailer.sent.length).toBe(before + 1);
     const msg = mailer.sent.at(-1)!;
     expect(msg.to).toBe(email);
