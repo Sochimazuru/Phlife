@@ -281,12 +281,19 @@ export class World {
   async close() {
     for (const t of this.timers) clearInterval(t);
     await Promise.all([...this.byUser.values()].map((p) => this.savePosition(p)));
-    for (const p of this.byUser.values()) p.socket.close(1001, "server shutting down");
+    for (const p of this.byUser.values()) this.closeWith(p.socket, 1001, "server shutting down");
     await new Promise<void>((resolve) => (this.wss ? this.wss.close(() => resolve()) : resolve()));
   }
 
   private send(ws: WebSocket, msg: ServerMessage) {
     if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
+  }
+
+  /** Close with a code the client can rely on: the code also goes in a final "bye" message, because a proxy
+   *  may drop the status code from the close frame (the client then sees 1005). */
+  private closeWith(ws: WebSocket, code: number, reason: string) {
+    this.send(ws, { t: "bye", code, reason });
+    ws.close(code, reason);
   }
 
   private pickShard(): string {
@@ -538,7 +545,7 @@ export class World {
 
   private async onConnect(ws: WebSocket, _req: IncomingMessage, url: URL) {
     const userId = verifyTicket(url.searchParams.get("ticket"), this.opts.config.sessionSecret, this.now());
-    if (!userId) return ws.close(4001, "invalid ticket");
+    if (!userId) return this.closeWith(ws, 4001, "invalid ticket");
     type Row = { name: string; appearance: Appearance; outfit: string; pos_x: number | null; pos_y: number | null; away: string | null; last_space: string | null };
     let row: Row | undefined;
     let blocked: Set<string>;
@@ -549,16 +556,16 @@ export class World {
       blocked = await blockedSet(this.opts.db, userId);
     } catch (err) {
       console.error("[ws] load failed", err);
-      return ws.close(1011, "server error");
+      return this.closeWith(ws, 1011, "server error");
     }
-    if (!row) return ws.close(4003, "no character");
+    if (!row) return this.closeWith(ws, 4003, "no character");
     if (ws.readyState !== WebSocket.OPEN) return;
 
     // One live connection per user: the newest wins.
     const existing = this.byUser.get(userId);
     if (existing) {
       this.removePlayer(existing);
-      existing.socket.close(4000, "connected elsewhere");
+      this.closeWith(existing.socket, 4000, "connected elsewhere");
     }
 
     // Where do they appear? A just-finished journey's destination; the arrivals hall they're in; their home
@@ -672,7 +679,7 @@ export class World {
       p.msgCount = 0;
     }
     if (++p.msgCount > MAX_MSGS_PER_SEC) {
-      if (p.msgCount > MAX_MSGS_PER_SEC * 3) p.socket.close(4008, "flooding");
+      if (p.msgCount > MAX_MSGS_PER_SEC * 3) this.closeWith(p.socket, 4008, "flooding");
       return;
     }
     let msg: ClientMessage;

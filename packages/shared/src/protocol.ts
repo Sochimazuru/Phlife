@@ -77,7 +77,10 @@ export type ServerMessage =
   | { t: "dm"; id: string; from: string; fromName: string; text: string; at: string }
   | { t: "notice"; n: NotificationDTO; unread: number }
   | { t: "pong"; at: number }
-  | { t: "error"; code: string; message: string };
+  | { t: "error"; code: string; message: string }
+  /** Sent just before the server closes the socket, with the same code and reason. Some proxies (Render's edge
+   *  among them) forward the close frame without its status code, so clients read the reason from here. */
+  | { t: "bye"; code: number; reason: string };
 
 export const ROOM_CAPACITY = 20;
 export const SNAPSHOT_HZ = 10;

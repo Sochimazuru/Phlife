@@ -36,6 +36,35 @@ describe("realtime rooms", () => {
     expect((await expired.waitClose()).code).toBe(4001);
   });
 
+  it("gives an invalid ticket nothing but the 4001 bye: no welcome, no players, no effect on the room", async () => {
+    const watcher = await joinAs();
+    const tickets = ["", "forged", signTicket("00000000-0000-0000-0000-000000000000", "wrong-secret"), signTicket(watcher.userId, "wrong-secret")];
+    for (const t of tickets) {
+      const bad = await Conn.open(`${wsUrl()}${t ? `?ticket=${encodeURIComponent(t)}` : ""}`);
+      // A proxy may strip the close frame's code (the client then sees 1005); the bye message carries it.
+      bad.send({ t: "chat", text: "should go nowhere" });
+      bad.send({ t: "move", x: SPAWN.x + 4, y: SPAWN.y });
+      expect((await bad.waitClose()).code).toBe(4001);
+      expect(bad.messages).toEqual([{ t: "bye", code: 4001, reason: "invalid ticket" }]);
+    }
+    // The watcher (and, for the forged ticket naming them, the watcher's own session) is untouched.
+    await sleep(200);
+    expect(watcher.conn.closed).toBeNull();
+    expect(watcher.conn.messages.filter((m) => m.t === "join" || m.t === "chat" || m.t === "bye")).toEqual([]);
+    watcher.conn.send({ t: "ping", at: 7 });
+    await watcher.conn.wait("pong", (m) => m.at === 7);
+    watcher.conn.ws.close();
+  });
+
+  it("says why it replaced a connection in a bye message (4000), so clients don't fight for the session", async () => {
+    const a = await joinAs();
+    const again = await Conn.open(`${wsUrl()}?ticket=${encodeURIComponent((await a.client.get<{ ticket: string }>("/api/realtime/ticket")).body.ticket)}`);
+    await again.wait("welcome");
+    expect((await a.conn.waitClose()).code).toBe(4000);
+    expect(a.conn.messages.at(-1)).toEqual({ t: "bye", code: 4000, reason: "connected elsewhere" });
+    again.ws.close();
+  });
+
   it("refuses connections from foreign origins", async () => {
     await expect(Conn.open(wsUrl(), { origin: "https://evil.example" })).rejects.toThrow(/403/);
   });

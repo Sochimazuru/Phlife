@@ -55,6 +55,8 @@ export class RealtimeClient {
     if (this.stopped) return;
     const ws = new WebSocket(`${wsUrl()}?ticket=${encodeURIComponent(ticket)}`);
     this.ws = ws;
+    // The server's close code, from its "bye" message: proxies may strip it from the close frame (1005).
+    let byeCode: number | null = null;
     ws.onmessage = (ev) => {
       let msg: ServerMessage;
       try {
@@ -62,6 +64,7 @@ export class RealtimeClient {
       } catch {
         return;
       }
+      if (msg.t === "bye") byeCode = msg.code;
       if (msg.t === "welcome") {
         this.you = msg.you;
         this.attempts = 0;
@@ -72,7 +75,7 @@ export class RealtimeClient {
     ws.onclose = (ev) => {
       if (this.ws !== ws) return;
       this.ws = null;
-      if (this.stopped || ev.code === 4000) {
+      if (this.stopped || (byeCode ?? ev.code) === 4000) {
         this.setStatus("offline");
         return;
       }
