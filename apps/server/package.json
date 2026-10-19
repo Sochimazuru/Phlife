@@ -17,7 +17,8 @@
     "db:staging": "tsx src/db/staging.ts",
     "db:staging:set-url": "tsx src/db/staging-url.ts",
     "db:production": "tsx src/db/staging.ts --production",
-    "db:production:set-url": "tsx src/db/staging-url.ts --production"
+    "db:production:set-url": "tsx src/db/staging-url.ts --production",
+    "db:backup": "tsx src/db/backup.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.5.10",

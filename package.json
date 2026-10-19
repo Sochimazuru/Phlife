@@ -40,7 +40,8 @@
     "assets:fetch": "node scripts/assets/fetch.mjs",
     "assets:build": "node scripts/assets/build.mjs",
     "admin": "npm run admin -w @phlife/server --",
-    "db:staging:tag-test": "npm run db:staging -w @phlife/server -- tag-test"
+    "db:staging:tag-test": "npm run db:staging -w @phlife/server -- tag-test",
+    "db:backup": "npm run db:backup -w @phlife/server --"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

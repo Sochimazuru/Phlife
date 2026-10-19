@@ -60,9 +60,10 @@ function value(v: unknown, type: string): unknown {
   return v;
 }
 
-export async function transfer(source: Db, target: Db, opts: { apply: boolean; log?: (s: string) => void }) {
+export async function transfer(source: Db, target: Db, opts: { apply: boolean; log?: (s: string) => void; allowPgliteTarget?: boolean }) {
   const log = opts.log ?? console.log;
-  if (target.kind !== "pg") throw new Error("The target must be PostgreSQL (postgres://…).");
+  // A PGlite target is only for backups (db:backup writes a fresh directory); the launch move needs PostgreSQL.
+  if (target.kind !== "pg" && !opts.allowPgliteTarget) throw new Error("The target must be PostgreSQL (postgres://…).");
   // 1. The source must be on the latest schema; we never migrate it ourselves.
   const files = fs.readdirSync(MIGRATIONS_DIR).filter((f) => /^\d+_.+\.sql$/.test(f)).sort();
   const done = new Set((await source.query<{ version: string }>("SELECT version FROM schema_migrations")).map((r) => r.version));
