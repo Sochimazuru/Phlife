@@ -9,6 +9,7 @@
 //    text — realtime connections, API errors) and sampled client UI events from a strict allow-list (phone
 //    opened, app launched, map searched…). Client events are validated, deduplicated by event id and rate
 //    limited; they're labelled as client-reported and only used for adoption counts.
+import { lastRetention } from "./retention";
 import { randomUUID } from "node:crypto";
 import { PHONE_APPS, VENUES } from "@phlife/shared";
 import { z } from "zod";
@@ -423,6 +424,7 @@ export async function systemStatus(db: Queryable & { kind: "pglite" | "pg" }, op
     database: { kind: db.kind, reachable: ok, pingMs: ok ? pingMs : null, sizeMb: size.bytes == null ? null : Math.round(Number(size.bytes) / 1048576), migrations: { applied: mig.applied == null ? null : n(mig.applied), latest: (mig.latest as string | null) ?? null }, quota: "Not visible to the app: see the Supabase project's usage page." },
     mail: opts.mail.enabled ? { configured: true, login: opts.mail.check ?? { state: "unchecked" } } : { configured: false, note: opts.mail.reason ?? "Outgoing email isn't set up." },
     backups: "Not visible to the app: see the Supabase project's backups page.",
+    retention: { enforced: process.env.RETENTION_ENFORCE === "true", last: lastRetention() },
   };
 }
 

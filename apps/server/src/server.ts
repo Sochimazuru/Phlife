@@ -1,3 +1,4 @@
+import { scheduleRetention } from "./services/retention";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import type { Config } from "./config";
@@ -28,6 +29,8 @@ export async function startServer(config: Config, opts: { db?: Db; payments?: Pa
   const server = http.createServer(app);
   world.attach(server);
   await new Promise<void>((resolve) => server.listen(config.port, config.host, resolve));
+  // Daily retention clean-up (a dry run unless RETENTION_ENFORCE=true; never in tests).
+  const retention = config.nodeEnv === "test" ? null : scheduleRetention(db, process.env.RETENTION_ENFORCE === "true");
   const { port } = server.address() as AddressInfo;
   return {
     db,
@@ -35,6 +38,7 @@ export async function startServer(config: Config, opts: { db?: Db; payments?: Pa
     http: server,
     url: `http://${config.host}:${port}`,
     async close() {
+      retention?.stop();
       await world.close();
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));

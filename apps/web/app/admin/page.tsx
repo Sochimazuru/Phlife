@@ -645,6 +645,7 @@ interface HealthData {
     database: { kind: string; reachable: boolean; pingMs: number | null; sizeMb: number | null; migrations: { applied: number | null; latest: string | null }; quota: string };
     mail: { configured: boolean; note?: string; login?: { state: "unchecked" | "ok" | "failed"; code?: string } };
     backups: string;
+    retention?: { enforced: boolean; last: { at: string; counts: Record<string, number> } | null };
   };
   rides: { cancelled: number; stuck: number };
   flights: { missed: number; cancelled: number };
@@ -673,6 +674,15 @@ function System({ s, sent, failed }: { s: NonNullable<HealthData["system"]>; sen
         <dd>{s.database.quota}</dd>
         <dt>Backups</dt>
         <dd>{s.backups}</dd>
+        <dt>Retention clean-up</dt>
+        <dd>
+          {s.retention?.enforced ? "Enforced daily" : "Dry run (RETENTION_ENFORCE is off: nothing is deleted)"}
+          {s.retention?.last
+            ? ` · last run ${new Date(s.retention.last.at).toLocaleString("en-NG")}: ${Object.entries(s.retention.last.counts)
+                .map(([k, n]) => `${k.replace(/_/g, " ")} ${num(n)}`)
+                .join(", ")}`
+            : " · first run 5 minutes after start"}
+        </dd>
         <dt>Account email</dt>
         <dd>
           {s.mail.configured
