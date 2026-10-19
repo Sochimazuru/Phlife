@@ -247,13 +247,18 @@ export function SettingsApp({
         </Section>
 
         <Section id="legal" title="Legal">
-          <Row title="Terms of use">
+          <Row title="Terms of service">
             <a className="link-btn" href="/legal/terms" target="_blank" rel="noopener">
               Read
             </a>
           </Row>
           <Row title="Privacy notice">
             <a className="link-btn" href="/legal/privacy" target="_blank" rel="noopener">
+              Read
+            </a>
+          </Row>
+          <Row title="Cookie notice" hint="One sign-in cookie and your settings on this device. No tracking.">
+            <a className="link-btn" href="/legal/cookies" target="_blank" rel="noopener">
               Read
             </a>
           </Row>

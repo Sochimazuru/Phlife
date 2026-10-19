@@ -12,6 +12,10 @@ export const RETENTION = {
   unreadNotificationsDays: 365,
   /** Password-reset links: kept a day after they're used or expire (for abuse checks), then removed. */
   resetTokensDays: 1,
+  /** Problem and security reports, once resolved or dismissed (open ones are never removed). */
+  closedReportsDays: 365,
+  /** Administrators' audit log. */
+  adminAuditDays: 730,
 } as const;
 
 type Rule = { name: string; count: string; remove: string };
@@ -41,6 +45,16 @@ const RULES: Rule[] = [
     name: "password_resets_spent",
     count: `SELECT count(*)::int AS n FROM password_resets WHERE coalesce(used_at, expires_at) < now() - interval '${RETENTION.resetTokensDays} days'`,
     remove: `DELETE FROM password_resets WHERE coalesce(used_at, expires_at) < now() - interval '${RETENTION.resetTokensDays} days'`,
+  },
+  {
+    name: "reports_closed",
+    count: `SELECT count(*)::int AS n FROM public_reports WHERE status IN ('resolved', 'dismissed') AND coalesce(reviewed_at, created_at) < now() - interval '${RETENTION.closedReportsDays} days'`,
+    remove: `DELETE FROM public_reports WHERE status IN ('resolved', 'dismissed') AND coalesce(reviewed_at, created_at) < now() - interval '${RETENTION.closedReportsDays} days'`,
+  },
+  {
+    name: "admin_audit",
+    count: `SELECT count(*)::int AS n FROM admin_audit WHERE created_at < now() - interval '${RETENTION.adminAuditDays} days'`,
+    remove: `DELETE FROM admin_audit WHERE created_at < now() - interval '${RETENTION.adminAuditDays} days'`,
   },
 ];
 
